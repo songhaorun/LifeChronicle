@@ -51,4 +51,4 @@ rustup toolchain install "$(version rust rustc_version)" --profile minimal --no-
 rustup default "$(version rust rustc_version)"
 GOBIN="$lc_root/bin" go install "$(version protoc-gen-go module)"
 corepack prepare "pnpm@$(version pnpm)" --activate
-corepack pnpm --dir codegen/typescript install --frozen-lockfile
+CI=true corepack pnpm --dir codegen/typescript install --frozen-lockfile
