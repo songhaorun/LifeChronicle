@@ -110,11 +110,16 @@ def sync(k, sha, attempt):
 def rebuild(name, directory):
     if not re.fullmatch("lc-r1-[a-z0-9-]{1,40}", name):
         raise ValueError("dedicated cluster name required")
-    if os.getenv("DOCKER_HOST", "unix:///var/run/docker.sock").startswith("unix://") is False:
+    endpoint = os.getenv("DOCKER_HOST") or run(
+        "docker", "context", "inspect", "--format", "{{.Endpoints.docker.Host}}")
+    if os.getenv("DOCKER_CONTEXT") or not endpoint.startswith(("unix://", "npipe://")):
         raise ValueError("local Docker only")
     sha = run("git", "rev-parse", "HEAD")
     root = application(sha)
-    print("Docker", run("docker", "version", "--format", "{{.Server.Version}}"))
+    docker = run("docker", "version", "--format", "{{.Server.Version}}")
+    if int(docker.split(".")[0]) < LOCK["dockerMinimumMajor"]:
+        raise ValueError("unsupported Docker version")
+    print("Docker", docker)
     for key, args in [("helm", ["version", "--short"]), ("kind", ["version"]),
                       ("kubectl", ["version", "--client"])]:
         version = run(key, *args)
@@ -138,6 +143,10 @@ def rebuild(name, directory):
     if k("get", "--raw=/readyz") != "ok":
         raise RuntimeError("/readyz")
     print("/readyz ok", k("config", "view", "--minify", "-o", "jsonpath={.clusters[0].cluster.server}"))
+    actual = json.loads(k("version", "-o", "json"))["serverVersion"]["gitVersion"]
+    if actual != "v" + LOCK["kubectl"]:
+        raise ValueError(f"unexpected Kubernetes version {actual}")
+    print("Kubernetes", actual)
     k("get", "storageclass", "standard")
     run("kubectl", "--context", "kind-" + name, "apply", "-f", "-", data=zones)
     k("apply", "--server-side", "-f", "-", data=manifest)
@@ -146,7 +155,25 @@ def rebuild(name, directory):
     for resource in ["deploy/argocd-redis", "deploy/argocd-repo-server",
                      "deploy/argocd-applicationset-controller", "sts/argocd-application-controller"]:
         print(k("rollout", "status", resource, "--timeout=240s"))
+    k("apply", "-f", ROOT / "bootstrap/argocd/project.yaml")
     k("apply", "-f", "-", data=root)
+    # Core has no API server to provision a default project. Wait for the
+    # controller cache to see the project and successfully compare this SHA.
+    deadline = time.monotonic() + 120
+    while time.monotonic() < deadline:
+        status = json.loads(k("get", "application", "lc-root", "-o", "json")).get("status", {})
+        current = status.get("sync", {})
+        if current.get("revision") == sha and current.get("status") in ("Synced", "OutOfSync"):
+            break
+        time.sleep(3)
+    else:
+        reasons = ("not found", "not permitted", "permission denied", "repository",
+                   "project", "failed to load", "timeout", "connection refused",
+                   "authentication", "invalid", "values file", "revision", "manifest")
+        for condition in status.get("conditions", []):
+            message = condition.get("message", "").lower()
+            print("comparison categories:", [r for r in reasons if r in message])
+        raise TimeoutError("initial comparison")
     for attempt in (1, 2):
         sync(k, sha, attempt)
     report = directory / "smoke.json"

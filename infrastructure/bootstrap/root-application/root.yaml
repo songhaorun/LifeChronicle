@@ -4,7 +4,7 @@ metadata:
   name: lc-root
   namespace: lc-gitops
 spec:
-  project: default
+  project: lc-foundation
   destination:
     server: https://kubernetes.default.svc
     namespace: lc-gitops

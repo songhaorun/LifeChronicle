@@ -1,7 +1,8 @@
+dockerMinimumMajor: 24
 kubernetes:
   minimum: 1.34.0
   maximum: 1.34.0
-  verified: []
+  verified: [1.34.0]
 kind: 0.30.0
 kubectl: 1.34.0
 helm: 3.18.6

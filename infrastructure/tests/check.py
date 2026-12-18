@@ -46,3 +46,23 @@ assert LOCK["images"]["argocd"].startswith("quay.io/argoproj/argocd:v" + LOCK["a
 sha = run("git", "rev-parse", "HEAD")
 assert yaml.safe_load(application(sha))["spec"]["source"]["targetRevision"] == sha
 print("INF-C002 locks OK")
+
+# A moving ref or malformed hash must never reach the cluster.
+for bad in ("main", "HEAD", "a" * 39, "0" * 40 + "\n"):
+    try:
+        application(bad)
+    except ValueError:
+        continue
+    raise AssertionError("floating revision accepted")
+
+project = yaml.safe_load((CHART.parents[1] / "bootstrap/argocd/project.yaml").read_text())
+spec = yaml.safe_load(application(sha))["spec"]
+assert spec["project"] == project["metadata"]["name"]
+assert project["spec"]["sourceRepos"] == [spec["source"]["repoURL"]]
+assert project["spec"]["clusterResourceWhitelist"] == [{"group": "", "kind": "Namespace"}]
+assert project["spec"]["namespaceResourceWhitelist"] == [
+    {"group": "networking.k8s.io", "kind": "NetworkPolicy"}]
+assert LOCK["kubernetes"]["minimum"] == LOCK["kubectl"] == LOCK["kubernetes"]["maximum"]
+assert set(LOCK["formatMajors"]) == set("postgresql kafka flink clickhouse iceberg temporal".split())
+assert all(type(n) is int and n > 0 for n in LOCK["formatMajors"].values())
+assert all(re.fullmatch("[a-f0-9]{64}", digest) for digest in LOCK["sha256"].values())
