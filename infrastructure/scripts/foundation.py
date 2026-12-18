@@ -1,0 +1,167 @@
+"""R1-01 tools for a dedicated local kind cluster."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import time
+import uuid
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+LOCK = yaml.safe_load((ROOT / "versions.yaml").read_text())
+CHART = ROOT / "helm/lifechronicle"
+NS = "lc-gitops"
+
+
+def run(*args, data=None):
+    return subprocess.run(args, input=data, text=True, stdout=subprocess.PIPE,
+                          check=True).stdout.strip()
+
+
+def download(key, url, path):
+    run("curl", "-fsSL", "--retry", "3", url, "-o", path)
+    if hashlib.sha256(path.read_bytes()).hexdigest() != LOCK["sha256"][key]:
+        raise ValueError(f"{key} checksum")
+
+
+def install(directory):
+    directory.mkdir(parents=True, exist_ok=True)
+    urls = {
+        "kind": f"https://github.com/kubernetes-sigs/kind/releases/download/v{LOCK['kind']}/kind-linux-amd64",
+        "kubectl": f"https://dl.k8s.io/release/v{LOCK['kubectl']}/bin/linux/amd64/kubectl",
+        "helm": f"https://get.helm.sh/helm-v{LOCK['helm']}-linux-amd64.tar.gz",
+    }
+    for key, url in urls.items():
+        path = directory / (key if key != "helm" else "helm.tar.gz")
+        download(key, url, path)
+        if key == "helm":
+            run("tar", "-xzf", path, "-C", directory, "--strip-components=1", "linux-amd64/helm")
+        (directory / key).chmod(0o755)
+
+
+def core(directory):
+    path = directory / "core.yaml"
+    version = LOCK["argocd"]
+    download("core", f"https://raw.githubusercontent.com/argoproj/argo-cd/v{version}/manifests/core-install.yaml", path)
+    manifest = path.read_text().replace("namespace: argocd", "namespace: lc-gitops")
+    for original, key in [(f"quay.io/argoproj/argocd:v{version}", "argocd"),
+                          ("public.ecr.aws/docker/library/redis:7.2.7-alpine", "redis")]:
+        if original not in manifest:
+            raise ValueError(key)
+        manifest = manifest.replace(original, LOCK["images"][key])
+    images = re.findall(r"^ +image: (\S+)", manifest, re.M)
+    if len(images) != 6 or set(images) != {LOCK["images"][k] for k in ("redis", "argocd")}:
+        raise ValueError("unexpected image")
+    return manifest
+
+
+def render(env):
+    values = ROOT / "environments" / env / "values.yaml"
+    run("helm", "lint", "--strict", CHART, "-f", values)
+    return run("helm", "template", "lc-root", CHART, "-n", NS, "-f", values,
+               "--kube-version", LOCK["kubectl"])
+
+
+def application(sha):
+    if not re.fullmatch("[0-9a-f]{40}", sha):
+        raise ValueError("expected full commit")
+    return (ROOT / "bootstrap/root-application/root.yaml").read_text().replace("${REVISION}", sha)
+
+
+def sync(k, sha, attempt):
+    marker = uuid.uuid4().hex
+    op = {"sync": {"revision": sha}, "info": [{"name": "request", "value": marker}]}
+    k("patch", "application", "lc-root", "--type=merge", "-p", json.dumps({"operation": op}))
+    deadline = time.monotonic() + 300
+    while time.monotonic() < deadline:
+        app = json.loads(k("get", "application", "lc-root", "-o", "json"))
+        status = app.get("status", {})
+        state = status.get("operationState", {})
+        if state.get("operation", {}).get("info") == op["info"]:
+            phase = state.get("phase")
+            if phase in ("Failed", "Error"):
+                raise RuntimeError(f"sync {attempt}: {phase}")
+            if phase == "Succeeded" and state["syncResult"]["revision"] == sha:
+                break
+        time.sleep(3)
+    else:
+        raise TimeoutError(f"sync {attempt}")
+    # Invalidate the manifest cache and wait for the controller to consume the request.
+    k("annotate", "application", "lc-root", "argocd.argoproj.io/refresh=hard", "--overwrite")
+    while time.monotonic() < deadline:
+        app = json.loads(k("get", "application", "lc-root", "-o", "json"))
+        status = app["status"]
+        resources = status.get("resources", [])
+        if ("argocd.argoproj.io/refresh" not in app["metadata"].get("annotations", {})
+                and status.get("sync", {}).get("revision") == sha
+                and status["sync"]["status"] == "Synced"
+                and status.get("health", {}).get("status") == "Healthy"
+                and len(resources) == 20 and all(r["status"] == "Synced" for r in resources)):
+            print(f"INF-C003 sync={attempt} {sha} Synced/Healthy 20/20")
+            return
+        time.sleep(3)
+    raise TimeoutError("refresh or drift")
+
+
+def rebuild(name, directory):
+    if not re.fullmatch("lc-r1-[a-z0-9-]{1,40}", name):
+        raise ValueError("dedicated cluster name required")
+    if os.getenv("DOCKER_HOST", "unix:///var/run/docker.sock").startswith("unix://") is False:
+        raise ValueError("local Docker only")
+    sha = run("git", "rev-parse", "HEAD")
+    root = application(sha)
+    print("Docker", run("docker", "version", "--format", "{{.Server.Version}}"))
+    for key, args in [("helm", ["version", "--short"]), ("kind", ["version"]),
+                      ("kubectl", ["version", "--client"])]:
+        version = run(key, *args)
+        if not re.search(r"v" + re.escape(LOCK[key]) + r"(?:\s|\+|$)", version):
+            raise ValueError(version)
+        print(version)
+    config = directory / "config"
+    os.environ["KUBECONFIG"] = str(config)
+    manifest = core(directory)
+    zones = render("local")
+    if name not in run("kind", "get", "clusters").splitlines():
+        run("kind", "create", "cluster", "--name", name, "--image", LOCK["images"]["node"],
+            "--wait", "180s", "--kubeconfig", config)
+    else:
+        run("kind", "export", "kubeconfig", "--name", name, "--kubeconfig", config)
+
+    def k(*args, data=None):
+        return run("kubectl", "--context", "kind-" + name, "-n", NS, *args, data=data)
+
+    print(k("wait", "--for=condition=Ready", "nodes", "--all", "--timeout=120s"))
+    if k("get", "--raw=/readyz") != "ok":
+        raise RuntimeError("/readyz")
+    print("/readyz ok", k("config", "view", "--minify", "-o", "jsonpath={.clusters[0].cluster.server}"))
+    k("get", "storageclass", "standard")
+    run("kubectl", "--context", "kind-" + name, "apply", "-f", "-", data=zones)
+    k("apply", "--server-side", "-f", "-", data=manifest)
+    for crd in LOCK["crds"]:
+        k("wait", "--for=condition=Established", "crd/" + crd, "--timeout=120s")
+    for resource in ["deploy/argocd-redis", "deploy/argocd-repo-server",
+                     "deploy/argocd-applicationset-controller", "sts/argocd-application-controller"]:
+        print(k("rollout", "status", resource, "--timeout=240s"))
+    k("apply", "-f", "-", data=root)
+    for attempt in (1, 2):
+        sync(k, sha, attempt)
+    report = directory / "smoke.json"
+    report.write_text(json.dumps({"revision": sha, "cluster": name, "syncs": 2, "versions": LOCK}))
+    print("INF-C004", name, report, LOCK["images"])
+
+
+if __name__ == "__main__":
+    if sys.argv[1] == "install":
+        install(Path(sys.argv[2]))
+    elif sys.argv[1] == "rebuild":
+        state = ROOT.parent / ".tools" / sys.argv[2]
+        if not re.fullmatch("lc-r1-[a-z0-9-]{1,40}", sys.argv[2]):
+            raise ValueError("invalid name")
+        state.mkdir(mode=0o700, parents=True, exist_ok=True)
+        rebuild(sys.argv[2], state.resolve())
+    else:
+        raise ValueError("unknown command")

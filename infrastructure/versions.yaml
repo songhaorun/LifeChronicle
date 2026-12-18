@@ -1,0 +1,31 @@
+kubernetes:
+  minimum: 1.34.0
+  maximum: 1.34.0
+  verified: []
+kind: 0.30.0
+kubectl: 1.34.0
+helm: 3.18.6
+argocd: 3.1.8
+charts:
+  lifechronicle: 0.1.0
+operators: {}
+crds:
+  applications.argoproj.io: v1alpha1
+  applicationsets.argoproj.io: v1alpha1
+  appprojects.argoproj.io: v1alpha1
+formatMajors:
+  postgresql: 17
+  kafka: 4
+  flink: 2
+  clickhouse: 25
+  iceberg: 2
+  temporal: 1
+images:
+  node: kindest/node:v1.34.0@sha256:7416a61b42b1662ca6ca89f02028ac133a309a2a30ba309614e8ec94d976dc5a
+  argocd: quay.io/argoproj/argocd:v3.1.8@sha256:19ba7f44cba487c4a0c98ac336327c4df04383dff84f87ea1a578972eb62dd17
+  redis: docker.io/library/redis:7.2.17-alpine@sha256:2f66de68111e64c3927859f158f8e666066dae2b97d9f82770a6f37a5aa1c335
+sha256:
+  kind: 517ab7fc89ddeed5fa65abf71530d90648d9638ef0c4cde22c2c11f8097b8889
+  kubectl: cfda68cba5848bc3b6c6135ae2f20ba2c78de20059f68789c090166d6abc3e2c
+  helm: 3f43c0aa57243852dd542493a0f54f1396c0bc8ec7296bbb2c01e802010819ce
+  core: 4b51a84c4af81ad02599819b07eec0fb39491014554f36ccf8e30ac41f714a5c

@@ -1,0 +1,47 @@
+name: R1-01 GitOps
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  kind:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CLUSTER: lc-r1-${{ github.run_id }}-${{ github.run_attempt }}
+      REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ env.REVISION }}
+          persist-credentials: false
+      - name: Install locked tools
+        run: |
+          python -m pip install PyYAML==6.0.3
+          python infrastructure/scripts/foundation.py install "$RUNNER_TEMP/bin"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: INF-C001 and INF-C002
+        run: |
+          test "$(git rev-parse HEAD)" = "$REVISION"
+          python infrastructure/tests/check.py
+      - name: INF-C003 and INF-C004
+        run: |
+          if kind get clusters | grep -Fx "$CLUSTER"; then exit 1; fi
+          echo "OWNED=true" >> "$GITHUB_ENV"
+          pwsh -File infrastructure/scripts/rebuild-local.ps1 -Name "$CLUSTER"
+      - name: Sanitized status in run log
+        if: failure() && env.OWNED == 'true'
+        env:
+          KUBECONFIG: .tools/${{ env.CLUSTER }}/config
+        run: |
+          test -s "$KUBECONFIG" || exit 0
+          kubectl get nodes
+          kubectl -n lc-gitops get pods
+          kubectl -n lc-gitops get applications -o custom-columns=SYNC:.status.sync.status,HEALTH:.status.health.status,PHASE:.status.operationState.phase,REASON:.status.conditions[*].type
+          kubectl -n lc-gitops get events -o custom-columns=KIND:.involvedObject.kind,REASON:.reason
+      - name: Delete dedicated cluster
+        if: always() && env.OWNED == 'true'
+        env:
+          KUBECONFIG: .tools/${{ env.CLUSTER }}/config
+        run: kind delete cluster --name "$CLUSTER"
