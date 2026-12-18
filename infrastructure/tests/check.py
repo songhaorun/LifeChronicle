@@ -66,3 +66,11 @@ assert LOCK["kubernetes"]["minimum"] == LOCK["kubectl"] == LOCK["kubernetes"]["m
 assert set(LOCK["formatMajors"]) == set("postgresql kafka flink clickhouse iceberg temporal".split())
 assert all(type(n) is int and n > 0 for n in LOCK["formatMajors"].values())
 assert all(re.fullmatch("[a-f0-9]{64}", digest) for digest in LOCK["sha256"].values())
+
+from diagnostics import redact
+
+sample = ('server.secretkey is missing\nhttps://user:fake@host/path?token=demo '
+          'Bearer synthetic password="hide me" {"api_key":"test-value"} ::error:: ' + 'x ' * 500)
+safe = redact(sample)
+assert len(safe) <= 400 and safe.startswith("server.secretkey is missing")
+assert not any(value in safe for value in ["fake", "demo", "synthetic", "hide", "test-value", "::", "\n"])

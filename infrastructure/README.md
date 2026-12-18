@@ -64,3 +64,9 @@ kind delete cluster --name lc-r1-demo --kubeconfig .tools/lc-r1-demo/config
 回滚时删除专属临时集群，回退引导提交。没有业务数据迁移。
 升级须单独评审 release note、镜像与许可证，按规范完成 staging、备份恢复和回退演练。
 本检查不覆盖 INF-C005 至 C017 或阶段 1 总门禁。
+
+Core 无 API Server 负责初始化签名设置。脚本只在缺失时用随机值初始化
+`server.secretkey`，通过 Linux 标准输入写入，禁用 in-cluster 时停止。
+本地重建需 Linux 或 WSL。受限项目仅允许本仓库、集群内部目标、lc-* 命名空间、
+Namespace 和 NetworkPolicy。失败诊断只在本次 Actions 专属集群读取 lc-root，
+最多打印五条单行 condition.message，每条上限 400 字符，过滤 URL、令牌及敏感字段。

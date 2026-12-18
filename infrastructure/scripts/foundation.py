@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import re
+import secrets
 import subprocess
 import sys
 import time
@@ -150,6 +151,18 @@ def rebuild(name, directory):
     k("get", "storageclass", "standard")
     run("kubectl", "--context", "kind-" + name, "apply", "-f", "-", data=zones)
     k("apply", "--server-side", "-f", "-", data=manifest)
+    # Core lacks argocd-server, which normally initializes this setting.
+    # Only query presence. Send the ephemeral value via stdin, never argv.
+    present = k("get", "secret", "argocd-secret", "-o",
+                'go-template={{with .data}}{{if index . "server.secretkey"}}yes{{end}}{{end}}')
+    if present != "yes":
+        k("patch", "secret", "argocd-secret", "--type=merge", "--patch-file=/dev/stdin",
+          data=json.dumps({"stringData": {"server.secretkey": secrets.token_hex(32)}}))
+    enabled = k("get", "configmap", "argocd-cm", "-o",
+                'go-template={{index .data "cluster.inClusterEnabled"}}')
+    if enabled == "false":
+        raise RuntimeError("Argo CD in-cluster destination disabled")
+    print("Argo CD in-cluster destination enabled")
     for crd in LOCK["crds"]:
         k("wait", "--for=condition=Established", "crd/" + crd, "--timeout=120s")
     for resource in ["deploy/argocd-redis", "deploy/argocd-repo-server",
@@ -167,12 +180,6 @@ def rebuild(name, directory):
             break
         time.sleep(3)
     else:
-        reasons = ("not found", "not permitted", "permission denied", "repository",
-                   "project", "failed to load", "timeout", "connection refused",
-                   "authentication", "invalid", "values file", "revision", "manifest")
-        for condition in status.get("conditions", []):
-            message = condition.get("message", "").lower()
-            print("comparison categories:", [r for r in reasons if r in message])
         raise TimeoutError("initial comparison")
     for attempt in (1, 2):
         sync(k, sha, attempt)
