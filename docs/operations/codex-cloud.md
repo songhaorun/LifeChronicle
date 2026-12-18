@@ -10,11 +10,17 @@
 bash scripts/bootstrap-cloud.sh
 ```
 
-新 shell 中执行以下命令。核对报告中的提交、环境、十个步骤和退出状态。安装快照不能替代当前提交的验收。
+在已配置的 LifeChronicle 云环境中，安装器会创建 `.tools/activate-cloud.sh`。
+它使用当前任务提供的 HTTPS 代理与系统 Java 信任库访问 Maven，避免 Gradle 直接解析外网域名。
+普通 Linux 开发机使用仓库脚本。新 shell 中执行以下命令并核对当前提交、环境、十个步骤和退出状态。
 
 ```bash
 set -e
-source scripts/cloud-tools.sh
+if [[ -f .tools/activate-cloud.sh ]]; then
+    source .tools/activate-cloud.sh
+else
+    source scripts/cloud-tools.sh
+fi
 python scripts/phase0_gate.py --report .tools/phase0-cloud.json
 git diff --check
 git diff --exit-code -- generated
@@ -24,6 +30,10 @@ git status --short
 上述命令将报告写入 `.tools/phase0-cloud.json`。不要将本机或云端临时报告覆盖到历史验收记录。更新工具版本时同步更新安装器的校验值并重建环境。
 
 ## Docker 与 kind
+
+2026-12-19 的 Codex Cloud 配置会话中，rootless Docker 29.9.2 成功运行 hello-world。
+kind 0.30.0 在创建节点前要求 systemd 的 `Delegate=yes`，用户会话总线不可用。
+该环境尚不能用于 kind 集群验收。运行时变更后可重新探测。
 
 仅在一次性开发工作区、本机 Unix socket 上运行。单独安装探测工具，避免下载故障阻断阶段 0。
 
