@@ -125,6 +125,14 @@ Rust 运行时当前锁定的传递包如下；同名不同版本分别列出：
 - 独立实现必须从 LifeChronicle 自有契约和测试生成，并保留 provenance；
 - 发现疑似污染时立即停止合并、隔离内容、记录范围并由维护者审查。
 
+### Linux 云端开发工具
+
+以下内容仅供构建和隔离探测，不随产品分发。Linux 下载地址和 SHA-256 见
+[安装脚本](scripts/bootstrap-cloud.sh)，镜像 digest 见[探测脚本](scripts/cloud-smoke.sh)。
+
+- [PowerShell 7.5.4](https://github.com/PowerShell/PowerShell/releases/tag/v7.5.4)（MIT）和 [rustup 1.28.2](https://github.com/rust-lang/rustup/releases/tag/1.28.2)（MIT 或 Apache-2.0）用于阶段 0。
+- [kind 0.30.0](https://github.com/kubernetes-sigs/kind/releases/tag/v0.30.0) 和 [kubectl 1.34.0](https://github.com/kubernetes/kubernetes/releases/tag/v1.34.0)（Apache-2.0）用于探测。Docker 官方 hello-world 和 kindest/node 镜像仅在运行时拉取，各组件保留其上游许可。
+
 ## 7. 审计与发布
 
 本文件是人工来源登记，不替代锁文件、SBOM、许可证扫描或制品 attestations。正式发布

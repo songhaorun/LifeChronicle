@@ -15,6 +15,22 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  linux-phase-0:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Install pinned Linux tools
+        run: bash scripts/bootstrap-cloud.sh
+      - name: Verify Linux contracts and generated files
+        run: |
+          source scripts/cloud-tools.sh
+          python scripts/phase0_gate.py --report .tools/phase0-linux.json
+          git diff --check
+          git diff --exit-code -- generated
+
   phase-0-gate:
     name: phase-0-gate
     runs-on: windows-2025
