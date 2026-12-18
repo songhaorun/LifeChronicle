@@ -23,6 +23,8 @@ Stream/Metric Registry、五语言生成和跨语言契约验收均已实现。�
 开始设计或贡献前，先阅读项目工程契约；字段、ACK、Topic 和 Stream 语义以事件规范
 为准，系统边界以总体架构为准，阶段范围以开发路线图为准。
 
+Linux 和 Codex Cloud 的安装及独立容器探测见[云端开发环境](docs/operations/codex-cloud.md)。
+
 ## 许可证与验证
 
 LifeChronicle 自有内容采用 [MIT License](LICENSE)。第三方内容仍按各自许可证和

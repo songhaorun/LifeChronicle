@@ -220,7 +220,7 @@ def main() -> int:
         "schema_version": 1,
         "gate": "phase-0",
         "status": "passed" if passed else "failed",
-        "command": "make phase-0-gate",
+        "command": subprocess.list2cmdline([sys.executable, *sys.argv]),
         "started_at_utc": started_at.isoformat(),
         "finished_at_utc": finished_at.isoformat(),
         "duration_seconds": round(time.monotonic() - started_monotonic, 3),
@@ -247,9 +247,8 @@ def main() -> int:
         ),
         "limitations": [
             (
-                "This report proves the local Windows bootstrap gate only. "
-                "No remote repository is configured, so hosted CI execution and "
-                "server-side main branch protection are not claimed."
+                "This report covers only the checkout and runtime identified above. "
+                "It does not verify branch protection or any other CI run."
             ),
             (
                 "Phase 1 infrastructure and INF-C001 through INF-C017 are outside "
