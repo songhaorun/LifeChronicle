@@ -7,6 +7,7 @@ import secrets
 import subprocess
 import tempfile
 import time
+import privacy
 
 
 def eventually(predicate, label):
@@ -88,7 +89,7 @@ def credentials(k):
 def scan(k, canaries):
     needles = canaries + [base64.b64encode(v.encode()).decode() for v in canaries]
     def inspect(content):
-        if any(n in content for n in needles) or "-----BEGIN PRIVATE KEY-----" in content:
+        if any(n in content for n in needles) or privacy.sensitive(content.encode()):
             raise RuntimeError("sensitive material detected")
     inspect((Path(os.environ["KUBECONFIG"]).parent / "smoke.json").read_text())
     for ns in ("lc-control", "lc-edge", "lc-gitops"):
