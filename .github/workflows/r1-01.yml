@@ -25,6 +25,7 @@ jobs:
         run: |
           test "$(git rev-parse HEAD)" = "$REVISION"
           python infrastructure/tests/check.py
+          python infrastructure/tests/test_security.py
       - name: INF-C003 and INF-C004
         run: |
           if kind get clusters | grep -Fx "$CLUSTER"; then exit 1; fi

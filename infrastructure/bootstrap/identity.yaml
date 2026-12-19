@@ -24,6 +24,20 @@ spec:
         v.projected.sources.all(s, !has(s.serviceAccountToken)))))
       message: business token forbidden
     - expression: >-
+        !object.spec.serviceAccountName.startsWith('lc-') || !has(object.spec.volumes) ||
+        object.spec.volumes.all(v,
+          (!has(v.projected) || v.projected.sources.all(s, !has(s.secret))) &&
+          (!has(v.secret) ||
+           (object.spec.serviceAccountName == 'lc-gateway' && v.secret.secretName == 'lc-gateway-auth') ||
+           (object.spec.serviceAccountName == 'lc-control-api' && v.secret.secretName == 'lc-control-tls')))
+      message: unregistered credential volume
+    - expression: >-
+        !object.spec.serviceAccountName.startsWith('lc-') ||
+        (object.spec.containers + (has(object.spec.initContainers) ? object.spec.initContainers : [])).all(c,
+          (!has(c.envFrom) || c.envFrom.all(e, !has(e.secretRef))) &&
+          (!has(c.env) || c.env.all(e, !has(e.valueFrom) || !has(e.valueFrom.secretKeyRef))))
+      message: use registered credential volumes
+    - expression: >-
         !has(object.metadata.labels) || !('app.kubernetes.io/name' in object.metadata.labels) ||
         !object.metadata.labels['app.kubernetes.io/name'].startsWith('argocd-') ||
         object.metadata.labels['app.kubernetes.io/name'] == object.spec.serviceAccountName

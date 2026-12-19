@@ -72,9 +72,14 @@ def access():
     bad = pod("lc-gateway", "edge", 8080)
     bad["spec"]["automountServiceAccountToken"] = True
     denied(bad, "business token forbidden")
+    bad = pod("lc-gateway", "edge", 8080)
+    bad["spec"]["volumes"] = [{"name": "source", "secret": {"secretName": "lc-gateway-source"}}]
+    denied(bad, "unregistered credential volume")
     denied(pod("default", "edge", 8080), "dedicated identity required")
     kubectl("-n", "lc-edge", "get", "networkpolicies", "--as=system:serviceaccount:lc-gitops:argocd-application-controller")
-    for sa in ("lc-gateway", "default"):
+    kubectl("-n", "lc-edge", "get", "secret", "lc-gateway-source", "-o", "name",
+            "--as=system:serviceaccount:lc-edge:lc-source-reader")
+    for sa in ("lc-gateway", "default", "lc-source-reader"):
         proc = subprocess.run(["kubectl", "-n", "lc-edge", "get", "secrets",
                                "--as=system:serviceaccount:lc-edge:" + sa],
                               text=True, capture_output=True)
