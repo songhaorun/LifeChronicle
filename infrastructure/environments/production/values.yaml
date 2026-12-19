@@ -1,0 +1,4 @@
+environment: production
+distribution: kubernetes
+storage: persistent
+topology: ha

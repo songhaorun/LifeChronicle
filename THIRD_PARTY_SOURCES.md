@@ -143,3 +143,18 @@ Rust 运行时当前锁定的传递包如下；同名不同版本分别列出：
 - 构建制品能追溯到 commit、依赖、工具链和测试；
 - 已移除内容不再出现在源码、缓存、镜像、安装包或公开资产中；
 - Secret 和真实个人数据扫描为零。
+
+## 8. INF-001 · R1-01 隔离验收依赖
+
+状态 CANDIDATE，Owner @songhaorun。仅限临时开发集群，不随产品分发。
+版本、摘要与下载来源见 [版本锁](infrastructure/versions.yaml) 和独立工作流。
+
+- [Argo CD Core](https://github.com/argoproj/argo-cd/releases/tag/v3.1.8)
+  与 [Helm](https://github.com/helm/helm/releases/tag/v3.18.6) 使用 Apache-2.0。
+  运行时校验官方清单，替换管理命名空间和镜像引用，不提交上游实现。
+- [Redis 7.2.17](https://github.com/redis/redis/tree/7.2.17) 使用 BSD-3-Clause，
+  仅作 Argo 内部缓存。镜像依据 [官方索引](https://github.com/docker-library/repo-info/blob/master/repos/redis/remote/7.2.17-alpine.md)。
+- kind、kubectl 和节点沿用云端探测来源。CI 使用 actions/checkout (MIT)、
+  [PyYAML](https://pypi.org/project/PyYAML/6.0.3/) (MIT) 与 runner 自带工具。
+  发布前需复核基础镜像及传递依赖 SBOM、安全公告、版权、NOTICE 与源码义务。
+  退出时移除临时集群、工作流和引导依赖，无业务数据迁移。

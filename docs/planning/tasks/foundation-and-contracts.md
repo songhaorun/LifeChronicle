@@ -30,13 +30,16 @@ GitHub 远程、托管 CI、有效 CODEOWNERS 和服务端 `main` 保护的激�
 
 | 状态 | ID | 工作包 | 包含范围 | 验证与验收 | 依赖 |
 | --- | --- | --- | --- | --- | --- |
-| [ ] | R1-01 | 环境与 GitOps 基座 | 版本锁、kind/k3s/Kubernetes 环境、Helm Values、Argo CD、Namespace 和部署顺序；可选 Compose 仅用于快速开发 | 空环境可重建；二次同步无漂移；所有镜像/Chart 固定版本 | R0-06 |
+| [x] | R1-01 | 环境与 GitOps 基座 | 版本锁、kind/k3s/Kubernetes 环境、Helm Values、Argo CD、Namespace 和部署顺序；可选 Compose 仅用于快速开发 | 空环境可重建；二次同步无漂移；所有镜像/Chart 固定版本 | R0-06 |
 | [ ] | R1-02 | 集群安全与凭据基线 | Pod Security、RBAC、default-deny NetworkPolicy、cert-manager、External Secrets、逐 workload ServiceAccount/egress/ACL 矩阵 | `INF-C017` 正向必需路径成功且代表禁路失败；未授权网络和 Pod 被拒绝；Git/日志无明文 Secret；证书可轮换 | R1-01 |
 | [ ] | R1-03 | 事件与流处理平台 | Kafka Operator/集群/Topic、Flink Operator、Checkpoint/Savepoint 存储 | produce/consume、Topic 契约和 Flink 状态恢复通过；Kafka 无持久 ACK 时接入不得确认 | R1-01、R1-02 |
 | [ ] | R1-04 | 控制库、热库与数据湖 | PostgreSQL 控制数据库与独立接入幂等/ACK 数据库、ClickHouse、MinIO/S3、Bucket 策略、Iceberg Catalog、持久卷 | 两类 PostgreSQL 数据库隔离且可 PITR；四类存储 Pod 重启后数据仍在；Iceberg 可提交并读取 snapshot | R1-01、R1-02 |
 | [ ] | R1-05 | 工作流、策略和缓存平台 | Temporal、OPA、Valkey 及最小健康配置 | Worker 重启后 Workflow 继续；OPA 默认拒绝；清空 Valkey 不丢事实 | R1-01、R1-02、R1-04 |
 | [ ] | R1-06 | 全链路可观测性 | OpenTelemetry、Prometheus/Mimir、Loki、Tempo、Grafana、平台 Dashboard 和告警 | 同一 trace 跨至少两个服务；指标/日志可查；敏感诱饵扫描为零 | R1-03–R1-05 |
 | [ ] | R1-07 | 重建、备份恢复与隔离验收 | PostgreSQL/ClickHouse/Iceberg/Temporal 备份恢复，本地重建脚本，Public Namespace 私有存储隔离 | `make infra-smoke`；空集群重建、隔离恢复和 public 网络扫描全部通过 | R1-03–R1-06 |
+
+R1-01 的[验收记录](https://github.com/songhaorun/LifeChronicle/pull/3)覆盖四套环境的静态检查和
+local kind 的重建与同步。其他环境未实机部署，网络隔离与凭据验收归 R1-02。
 
 阶段 1 完成命令：`make phase-1-gate`
 

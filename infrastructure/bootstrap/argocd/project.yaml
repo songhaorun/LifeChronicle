@@ -1,0 +1,17 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: lc-foundation
+  namespace: lc-gitops
+spec:
+  sourceRepos:
+    - https://github.com/songhaorun/LifeChronicle.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: lc-*
+  clusterResourceWhitelist:
+    - group: ""
+      kind: Namespace
+  namespaceResourceWhitelist:
+    - group: networking.k8s.io
+      kind: NetworkPolicy

@@ -1,0 +1,4 @@
+environment: local
+distribution: kind
+storage: ephemeral
+topology: single

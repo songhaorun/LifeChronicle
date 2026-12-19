@@ -1,0 +1,4 @@
+environment: staging
+distribution: kubernetes
+storage: persistent
+topology: ha

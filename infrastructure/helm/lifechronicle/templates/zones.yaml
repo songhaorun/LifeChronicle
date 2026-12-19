@@ -1,0 +1,26 @@
+{{- range $zone := list "edge" "control" "streaming" "processing" "storage" "private-api" "public-api" "plugins" "observability" "gitops" }}
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: lc-{{ $zone }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "-20"
+  labels:
+    lifechronicle.io/zone: {{ if eq $zone "gitops" }}management{{ else }}{{ $zone }}{{ end }}
+    lifechronicle.io/environment: {{ $.Values.environment }}
+    lifechronicle.io/distribution: {{ $.Values.distribution }}
+    lifechronicle.io/storage: {{ $.Values.storage }}
+    lifechronicle.io/topology: {{ $.Values.topology }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: lc-{{ $zone }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "-10"
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+{{- end }}

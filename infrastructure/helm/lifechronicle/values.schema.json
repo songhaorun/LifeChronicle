@@ -1,0 +1,11 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["environment","distribution","storage","topology"],
+  "properties": {
+    "environment": {"enum":["local","development","staging","production"]},
+    "distribution": {"enum":["kind","k3s","kubernetes"]},
+    "storage": {"enum":["ephemeral","persistent"]},
+    "topology": {"enum":["single","ha"]}
+  }
+}
