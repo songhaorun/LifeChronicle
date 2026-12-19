@@ -180,6 +180,46 @@ def bootstrap_ingress():
         }
 
 
+def restrict_core(objects, desired):
+    """Keep the cluster cache readable and scope mutation to managed resources."""
+    controller = "argocd-application-controller"
+    group = "rbac.authorization.k8s.io"
+    role = next(o for o in objects if o and o["kind"] == "ClusterRole"
+                and o["metadata"]["name"] == controller)
+    zones = [o["metadata"]["name"] for o in desired if o["kind"] == "Namespace"]
+    role["rules"] = [
+        {"apiGroups": [api], "resources": resources, "verbs": ["get", "list", "watch"]}
+        for api, resources in [("", ["namespaces", "serviceaccounts"]),
+                               ("networking.k8s.io", ["networkpolicies"])]]
+    role["rules"].append({"apiGroups": [""], "resources": ["namespaces"],
+                          "resourceNames": zones, "verbs": ["patch", "update"]})
+    for zone in zones:
+        meta = {"name": "lc-chart-writer", "namespace": zone}
+        rules = []
+        for kind in ("ServiceAccount", "NetworkPolicy"):
+            subset = [o for o in desired if o["kind"] == kind and o["metadata"]["namespace"] == zone]
+            api = subset[0]["apiVersion"].rpartition("/")[0]
+            resource = {"ServiceAccount": "serviceaccounts", "NetworkPolicy": "networkpolicies"}[kind]
+            rules.append({"apiGroups": [api], "resources": [resource],
+                          "resourceNames": [o["metadata"]["name"] for o in subset],
+                          "verbs": ["patch", "update"]})
+        objects.append({"apiVersion": group + "/v1", "kind": "Role", "metadata": meta, "rules": rules})
+        objects.append({"apiVersion": group + "/v1", "kind": "RoleBinding", "metadata": meta,
+                        "subjects": [{"kind": "ServiceAccount", "name": controller, "namespace": NS}],
+                        "roleRef": {"apiGroup": group, "kind": "Role", "name": meta["name"]}})
+    # Only Redis's password initializer needs an API token.
+    redis = next(o for o in objects if o and o["kind"] == "Deployment"
+                 and o["metadata"]["name"] == "argocd-redis")["spec"]["template"]["spec"]
+    redis["automountServiceAccountToken"] = False
+    redis["volumes"] = [{"name": "init-api", "projected": {"sources": [
+        {"serviceAccountToken": {"path": "token", "expirationSeconds": 600}},
+        {"configMap": {"name": "kube-root-ca.crt", "items": [{"key": "ca.crt", "path": "ca.crt"}]}},
+        {"downwardAPI": {"items": [{"path": "namespace", "fieldRef": {"fieldPath": "metadata.namespace"}}]}}
+    ]}}]
+    redis["initContainers"][0]["volumeMounts"] = [
+        {"name": "init-api", "mountPath": "/var/run/secrets/kubernetes.io/serviceaccount", "readOnly": True}]
+
+
 def rebuild(name, directory):
     if not re.fullmatch("lc-r1-[a-z0-9-]{1,40}", name):
         raise ValueError("dedicated cluster name required")
@@ -222,7 +262,12 @@ def rebuild(name, directory):
         raise ValueError(f"unexpected Kubernetes version {actual}")
     print("Kubernetes", actual)
     k("get", "storageclass", "standard")
-    run("kubectl", "--context", "kind-" + name, "apply", "-f", "-", data=zones)
+    desired = list(yaml.safe_load_all(zones))
+    # Helm sorts by Kind, so apply the boundary before any additional policy.
+    for wave in ("-20", "-10", "0"):
+        batch = [obj for obj in desired if obj["metadata"].get("annotations", {}).get(
+            "argocd.argoproj.io/sync-wave", "0") == wave]
+        run("kubectl", "--context", "kind-" + name, "apply", "-f", "-", data=yaml.safe_dump_all(batch))
     run("kubectl", "--context", "kind-" + name, "apply", "-f", ROOT / "bootstrap/identity.yaml")
     # Account for service translation before or after policy evaluation.
     def default_get(resource, *args):
@@ -252,14 +297,8 @@ def rebuild(name, directory):
     aliases = [{"ip": str(net.network_address), "hostnames": ["github.com"]}
                for net in map(ipaddress.ip_network, git_ranges) if net.is_global]
     objects = list(yaml.safe_load_all(manifest))
+    restrict_core(objects, desired)
     for obj in objects:
-        if obj and obj["kind"] == "ClusterRole" and obj["metadata"]["name"] == "argocd-application-controller":
-            # Core defaults to wildcard administration. Only track the root chart.
-            obj["rules"] = [
-                {"apiGroups": [group], "resources": resources,
-                 "verbs": ["get", "list", "watch", "create", "patch", "update"]}
-                for group, resources in [("", ["namespaces", "serviceaccounts"]),
-                                         ("networking.k8s.io", ["networkpolicies"])]]
         if obj and obj["kind"] == "ConfigMap" and obj["metadata"]["name"] == "argocd-cm":
             obj.setdefault("data", {})["resource.respectRBAC"] = "normal"
         if obj and obj["kind"] == "Deployment" and obj["metadata"]["name"] == "argocd-repo-server":
