@@ -102,3 +102,17 @@ sample = ('server.secretkey is missing\nhttps://user:fake@host/path?token=demo '
 safe = redact(sample)
 assert len(safe) <= 400 and safe.startswith("server.secretkey is missing")
 assert not any(value in safe for value in ["fake", "demo", "synthetic", "hide", "test-value", "::", "\n"])
+
+import acl
+import privacy
+
+privacy.tracked()
+assert privacy.sensitive(b"password=" + b"Z" * 32)
+assert privacy.sensitive(b"kind: " + b"Secret\n")
+assert privacy.sensitive(b"ghp_" + b"1" * 36)
+cases = list(acl.cases())
+assert len(cases) == len(set(cases))
+assert {case[2] for case in cases} == set(acl.BOUNDARIES)
+assert ("E10-01", "lc-public-api", "lc-snapshot-read", "publish", "deny") in cases
+assert ("R1-04", "lc-cold-query", "lc-objects", "put", "deny") in cases
+print(len(cases), "native ACL cases defined (not executed)")
