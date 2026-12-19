@@ -64,7 +64,7 @@ def denied(obj, reason):
 
 def access():
     bad = pod("lc-gateway", "edge", 8080)
-    bad["spec"]["containers"][0]["securityContext"]["privileged"] = True
+    bad["spec"]["containers"][0]["securityContext"]["allowPrivilegeEscalation"] = True
     denied(bad, "violates PodSecurity")
     bad = pod("lc-gateway", "edge", 8080)
     bad["metadata"]["labels"]["lifechronicle.io/sa"] = "lc-ingestion"

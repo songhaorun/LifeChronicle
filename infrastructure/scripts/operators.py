@@ -114,3 +114,31 @@ def install(objects, api, k, apply, root):
     for obj in workloads:
         meta = obj["metadata"]
         print(k("-n", meta["namespace"], "rollout", "status", "deployment/" + meta["name"], "--timeout=180s"))
+
+
+def provision(root, k):
+    """Wait for real reconciliation. Never pass generated data through argv."""
+    import json
+    import secrets
+    import time
+
+    def ready(resource, name, ns):
+        print(k("-n", ns, "wait", "--for=condition=Ready", resource + "/" + name, "--timeout=120s"))
+
+    local = list(yaml.safe_load_all((root / "operators/local.yaml").read_text()))
+    deadline = time.monotonic() + 90
+    while time.monotonic() < deadline:
+        config = json.loads(k("get", "validatingwebhookconfiguration", "cert-manager-webhook", "-o", "json"))
+        if all(w["clientConfig"].get("caBundle") for w in config["webhooks"]):
+            break
+        time.sleep(2)
+    else:
+        raise TimeoutError("cert-manager webhook CA")
+    if not k("-n", "lc-edge", "get", "secret", "lc-gateway-source", "--ignore-not-found", "-o", "name"):
+        source = {"apiVersion": "v1", "kind": "Secret",
+                  "metadata": {"name": "lc-gateway-source", "namespace": "lc-edge"},
+                  "stringData": {"active": secrets.token_hex(32), "previous": ""}}
+        k("create", "-f", "-", data=json.dumps(source))
+    for obj in local + [yaml.safe_load((root / "operators/credential.yaml").read_text())]:
+        k("apply", "--server-side", "-f", "-", data=json.dumps(obj))
+        ready(obj["kind"].lower(), obj["metadata"]["name"], obj["metadata"]["namespace"])

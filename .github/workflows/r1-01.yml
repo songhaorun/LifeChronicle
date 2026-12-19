@@ -44,6 +44,8 @@ jobs:
             python infrastructure/scripts/diagnostics.py <<< "$app"
           fi
           kubectl get nodes
+          python infrastructure/scripts/operator_status.py
+          kubectl get events -A --field-selector type=Warning -o custom-columns=NS:.metadata.namespace,KIND:.involvedObject.kind,REASON:.reason | tail -30
           kubectl get pods -A -o custom-columns=NS:.metadata.namespace,POD:.metadata.name,PHASE:.status.phase,WAIT:.status.containerStatuses[*].state.waiting.reason
           kubectl -n lc-gitops get pods
           kubectl -n lc-gitops get applications -o custom-columns=SYNC:.status.sync.status,HEALTH:.status.health.status,PHASE:.status.operationState.phase,REASON:.status.conditions[*].type || echo "Application unavailable"

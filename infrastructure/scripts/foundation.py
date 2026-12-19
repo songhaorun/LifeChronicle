@@ -246,6 +246,7 @@ def rebuild(name, directory):
     api = [r for r in bootstrap[0]["spec"]["egress"]
            if any("ipBlock" in p or "namespaceSelector" in p for p in r["to"])]
     operators.install(controllers, api, cluster, apply, ROOT)
+    operators.provision(ROOT, cluster)
     k("apply", "-f", "-", data=yaml.safe_dump_all([*bootstrap, *bootstrap_ingress()]))
     # Use the same DNS result for the Pod and its /32 rule. Keep HTTPS host verification.
     aliases = [{"ip": str(net.network_address), "hostnames": ["github.com"]}
