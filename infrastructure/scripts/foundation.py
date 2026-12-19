@@ -1,5 +1,6 @@
 """R1-01 tools for a dedicated local kind cluster."""
 import hashlib
+import ipaddress
 import json
 import os
 from pathlib import Path
@@ -108,6 +109,43 @@ def sync(k, sha, attempt):
     raise TimeoutError("refresh or drift")
 
 
+def bootstrap_egress(api_ips, git_ranges):
+    """Allow only the bootstrap control plane to reach its dependencies."""
+    def selector(component):
+        return {"matchLabels": {"app.kubernetes.io/name": "argocd-" + component}}
+
+    def rule(peers, port, protocols=("TCP",)):
+        if not peers:
+            raise ValueError("empty egress destination")
+        return {"to": peers, "ports": [{"protocol": p, "port": port} for p in protocols]}
+
+    dns = rule([{
+        "namespaceSelector": {"matchLabels": {"kubernetes.io/metadata.name": "kube-system"}},
+        "podSelector": {"matchLabels": {"k8s-app": "kube-dns"}},
+    }], 53, ("TCP", "UDP"))
+    api = [rule([{"ipBlock": {"cidr": str(ipaddress.IPv4Network(ip))}}], port)
+           for ip, port in api_ips]
+    if not api:
+        raise ValueError("missing Kubernetes API endpoint")
+    git = [ipaddress.ip_network(cidr) for cidr in git_ranges]
+    https = rule([{"ipBlock": {"cidr": str(net)}} for net in git
+                  if net.version == 4 and net.is_global and net.prefixlen >= 16], 443)
+    redis = rule([{"podSelector": selector("redis")}], 6379)
+    repo = rule([{"podSelector": selector("repo-server")}], 8081)
+    for component, rules in {
+        "application-controller": [dns, *api, redis, repo],
+        "applicationset-controller": [dns, *api, repo],
+        "repo-server": [dns, redis, https],
+        "redis": [dns, *api],
+    }.items():
+        yield {
+            "apiVersion": "networking.k8s.io/v1", "kind": "NetworkPolicy",
+            "metadata": {"namespace": NS, "name": "bootstrap-" + component},
+            "spec": {"podSelector": selector(component), "policyTypes": ["Egress"],
+                     "egress": rules},
+        }
+
+
 def rebuild(name, directory):
     if not re.fullmatch("lc-r1-[a-z0-9-]{1,40}", name):
         raise ValueError("dedicated cluster name required")
@@ -150,6 +188,17 @@ def rebuild(name, directory):
     print("Kubernetes", actual)
     k("get", "storageclass", "standard")
     run("kubectl", "--context", "kind-" + name, "apply", "-f", "-", data=zones)
+    # Account for service translation before or after policy evaluation.
+    def default_get(resource):
+        return json.loads(run("kubectl", "--context", "kind-" + name, "-n", "default",
+                              "get", resource, "kubernetes", "-o", "json"))
+
+    api_ips = [(default_get("service")["spec"]["clusterIP"], 443)]
+    for subset in default_get("endpoints")["subsets"]:
+        api_ips.extend((a["ip"], 6443) for a in subset["addresses"])
+    git_ranges = json.loads(run("curl", "-fsSL", "--retry", "3", "--max-time", "30",
+                                "https://api.github.com/meta"))["git"]
+    k("apply", "-f", "-", data=yaml.safe_dump_all(bootstrap_egress(api_ips, git_ranges)))
     k("apply", "--server-side", "-f", "-", data=manifest)
     # Core lacks argocd-server, which normally initializes this setting.
     # Only query presence. Send the ephemeral value via stdin, never argv.

@@ -26,9 +26,11 @@ Argo CD Core 使用官方固定清单，运行时核验 SHA-256、修正集群�
 双向默认拒绝策略使用 -10。先应用同一 Chart 建立边界，再安装控制面并等待
 CRD Established 和各工作负载 rollout，最后交给 root Application 按 Git SHA 管理。
 后续安全、Operator、存储、平台、观测、初始化和服务按规范 §12 另行接入。
-kind 默认网络不执行 NetworkPolicy。这里验证策略声明，不证明流量阻断。
-启用强制策略的环境接入前必须完成 R1-02 的控制面 DNS、API、Git、缓存等
-逐工作负载白名单及正反向测试。不要将此引导直接用于共享或生产集群。
+保留双向默认拒绝。仅为 lc-gitops 中指定组件增加启动所需的 DNS、集群 API、
+Redis、repo-server 和 Git HTTPS 出站规则。按专属 kind 集群的 IPv4 地址与
+[GitHub Meta](https://api.github.com/meta) 的 git 网段生成，获取失败则停止。
+CIDR 规则无法区分同一地址上的不同仓库。实际安全隔离及正反向测试属于 R1-02。
+不要将此引导直接用于共享或生产集群。
 
 ## 运行和回滚
 

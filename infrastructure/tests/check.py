@@ -6,7 +6,7 @@ import sys
 import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from foundation import CHART, LOCK, application, render, run
+from foundation import CHART, LOCK, application, bootstrap_egress, render, run
 
 if not __debug__:
     raise RuntimeError("assertions required")
@@ -46,6 +46,23 @@ assert LOCK["images"]["argocd"].startswith("quay.io/argoproj/argocd:v" + LOCK["a
 sha = run("git", "rev-parse", "HEAD")
 assert yaml.safe_load(application(sha))["spec"]["source"]["targetRevision"] == sha
 print("INF-C002 locks OK")
+
+api = [("10.96.0.1", 443), ("172.18.0.2", 6443)]
+git = ["140.82.112.0/20", "0.0.0.0/0", "10.0.0.0/8"]
+policies = list(bootstrap_egress(api, git))
+assert len(policies) == 4
+for policy in policies:
+    assert policy["metadata"]["namespace"] == "lc-gitops"
+    spec = policy["spec"]
+    component = spec["podSelector"]["matchLabels"]["app.kubernetes.io/name"]
+    assert spec["policyTypes"] == ["Egress"]
+    cidrs = {peer["ipBlock"]["cidr"] for rule in spec["egress"]
+             for peer in rule["to"] if "ipBlock" in peer}
+    assert cidrs == ({"140.82.112.0/20"} if component == "argocd-repo-server"
+                     else {"10.96.0.1/32", "172.18.0.2/32"})
+    assert all(rule["to"] and rule["ports"] for rule in spec["egress"])
+    assert {p["protocol"] for rule in spec["egress"] for p in rule["ports"]
+            if p["port"] == 53} == {"UDP", "TCP"}
 
 # A moving ref or malformed hash must never reach the cluster.
 for bad in ("main", "HEAD", "a" * 39, "0" * 40 + "\n"):
