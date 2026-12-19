@@ -85,6 +85,9 @@ def access():
 
 def traffic():
     pods = [pod(sa, row["zone"], row.get("port", 8080)) for sa, row in MATRIX.items()]
+    gateway = next(p["spec"] for p in pods if p["metadata"]["name"] == "lc-gateway")
+    gateway["volumes"] = [{"name": "auth", "secret": {"secretName": "lc-gateway-auth"}}]
+    gateway["containers"][0]["volumeMounts"] = [{"name": "auth", "mountPath": "/auth", "readOnly": True}]
     isolated = pod("lc-gateway", "edge", 8080, "isolated")
     del isolated["metadata"]["labels"]["lifechronicle.io/sa"]
     pods.append(isolated)
@@ -120,5 +123,8 @@ def traffic():
 if __name__ == "__main__":
     if os.environ.get("OWNED") != "true" or kubectl("config", "current-context") != "kind-" + os.environ["CLUSTER"]:
         raise RuntimeError("expected owned CI cluster")
+    import rotation
+    rotation.certificates(kubectl)
     access()
     traffic()
+    rotation.credentials(kubectl)
