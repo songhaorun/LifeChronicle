@@ -6,7 +6,7 @@ import sys
 import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from foundation import CHART, LOCK, application, bootstrap_egress, render, run
+from foundation import CHART, LOCK, inventory, converged, application, bootstrap_egress, render, run
 
 if not __debug__:
     raise RuntimeError("assertions required")
@@ -19,7 +19,15 @@ profiles = {"local": ("kind", "ephemeral", "single"),
 for env, profile in profiles.items():
     manifest = render(env)
     docs = list(yaml.safe_load_all(manifest))
-    assert len(docs) == 20
+    expected = inventory(manifest)
+    rows = [dict(group=g, kind=k, namespace=n, name=m, status="Synced")
+            for g, k, n, m in expected]
+    assert converged(rows, expected)
+    assert not converged(rows[:-1], expected)
+    assert not converged(rows + rows[:1], expected)
+    assert not converged([*rows[:-1], rows[0]], expected)
+    rows[0]["status"] = "OutOfSync"
+    assert not converged(rows, expected)
     namespaces = {d["metadata"]["name"]: d for d in docs if d["kind"] == "Namespace"}
     policies = {d["metadata"]["namespace"]: d for d in docs if d["kind"] == "NetworkPolicy"}
     assert set(namespaces) == set(policies) == {"lc-" + z for z in zones}

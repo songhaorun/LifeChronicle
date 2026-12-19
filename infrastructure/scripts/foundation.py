@@ -75,7 +75,22 @@ def application(sha):
     return (ROOT / "bootstrap/root-application/root.yaml").read_text().replace("${REVISION}", sha)
 
 
-def sync(k, sha, attempt):
+def inventory(manifest):
+    objects = list(yaml.safe_load_all(manifest))
+    keys = {(o["apiVersion"].rpartition("/")[0], o["kind"],
+             o["metadata"].get("namespace", ""), o["metadata"]["name"]) for o in objects}
+    if not keys or len(keys) != len(objects):
+        raise ValueError("empty or duplicate desired resource")
+    return keys
+
+
+def converged(resources, expected):
+    actual = {(r.get("group", ""), r["kind"], r.get("namespace", ""), r["name"])
+              for r in resources if r.get("status") == "Synced"}
+    return len(resources) == len(expected) and actual == expected
+
+
+def sync(k, sha, attempt, expected):
     marker = uuid.uuid4().hex
     op = {"sync": {"revision": sha}, "info": [{"name": "request", "value": marker}]}
     k("patch", "application", "lc-root", "--type=merge", "-p", json.dumps({"operation": op}))
@@ -103,8 +118,8 @@ def sync(k, sha, attempt):
                 and status.get("sync", {}).get("revision") == sha
                 and status["sync"]["status"] == "Synced"
                 and status.get("health", {}).get("status") == "Healthy"
-                and len(resources) == 20 and all(r["status"] == "Synced" for r in resources)):
-            print(f"INF-C003 sync={attempt} {sha} Synced/Healthy 20/20")
+                and converged(resources, expected)):
+            print(f"INF-C003 sync={attempt} {sha} Synced/Healthy {len(expected)}/{len(expected)}")
             return
         time.sleep(3)
     raise TimeoutError("refresh or drift")
@@ -144,6 +159,23 @@ def bootstrap_egress(api_ips, git_ranges):
             "metadata": {"namespace": NS, "name": "bootstrap-" + component},
             "spec": {"podSelector": selector(component), "policyTypes": ["Egress"],
                      "egress": rules},
+        }
+
+
+def bootstrap_ingress():
+    for target, port, sources in [
+        ("redis", 6379, ["application-controller", "repo-server"]),
+        ("repo-server", 8081, ["application-controller", "applicationset-controller"]),
+    ]:
+        def selector(name):
+            return {"matchLabels": {"app.kubernetes.io/name": "argocd-" + name}}
+
+        yield {
+            "apiVersion": "networking.k8s.io/v1", "kind": "NetworkPolicy",
+            "metadata": {"namespace": NS, "name": "accept-" + target},
+            "spec": {"podSelector": selector(target), "policyTypes": ["Ingress"],
+                     "ingress": [{"from": [{"podSelector": selector(s)} for s in sources],
+                                  "ports": [{"port": port, "protocol": "TCP"}]}]},
         }
 
 
@@ -200,7 +232,7 @@ def rebuild(name, directory):
         api_ips.extend((ip, 6443) for ep in item["endpoints"] for ip in ep["addresses"])
     git_ranges = sorted({addr[0] + "/32" for *_, addr in socket.getaddrinfo(
         "github.com", 443, socket.AF_INET, socket.SOCK_STREAM)})
-    k("apply", "-f", "-", data=yaml.safe_dump_all(bootstrap_egress(api_ips, git_ranges)))
+    k("apply", "-f", "-", data=yaml.safe_dump_all([*bootstrap_egress(api_ips, git_ranges), *bootstrap_ingress()]))
     # Use the same DNS result for the Pod and its /32 rule. Keep HTTPS host verification.
     aliases = [{"ip": str(net.network_address), "hostnames": ["github.com"]}
                for net in map(ipaddress.ip_network, git_ranges) if net.is_global]
@@ -244,7 +276,7 @@ def rebuild(name, directory):
     else:
         raise TimeoutError("initial comparison")
     for attempt in (1, 2):
-        sync(k, sha, attempt)
+        sync(k, sha, attempt, inventory(zones))
     report = directory / "smoke.json"
     report.write_text(json.dumps({"revision": sha, "cluster": name, "syncs": 2, "versions": LOCK}))
     print("INF-C004", name, report, LOCK["images"])
