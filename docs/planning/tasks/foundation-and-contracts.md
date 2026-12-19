@@ -41,6 +41,11 @@ GitHub 远程、托管 CI、有效 CODEOWNERS 和服务端 `main` 保护的激�
 R1-01 的[验收记录](https://github.com/songhaorun/LifeChronicle/pull/3)覆盖四套环境的静态检查和
 local kind 的重建与同步。其他环境未实机部署，网络隔离与凭据验收归 R1-02。
 
+R1-02 的[开发记录](https://github.com/songhaorun/LifeChronicle/pull/4)和
+[权限矩阵与后续清单](../../../infrastructure/README.md#r1-02-身份与访问)区分 kind TCP 夹具、
+本地凭据和真实服务授权。R1-03 至 R1-05、阶段 2 和 E10-01 的原生 ACL 尚未验收，
+R1-06/07 的完整日志和隔离检查待接入。保留 R1-02 未完成状态。
+
 阶段 1 完成命令：`make phase-1-gate`
 
 ## 阶段 2：身份、安全和控制平面
