@@ -8,7 +8,7 @@ kubectl: 1.34.0
 helm: 3.18.6
 argocd: 3.1.8
 charts:
-  lifechronicle: 0.1.0
+  lifechronicle: 0.2.0
 operators: {}
 crds:
   applications.argoproj.io: v1alpha1

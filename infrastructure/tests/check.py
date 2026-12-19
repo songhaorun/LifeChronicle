@@ -4,6 +4,7 @@ import re
 import sys
 
 import yaml
+import matrix
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from foundation import CHART, LOCK, inventory, converged, application, bootstrap_egress, render, run
@@ -19,6 +20,7 @@ profiles = {"local": ("kind", "ephemeral", "single"),
 for env, profile in profiles.items():
     manifest = render(env)
     docs = list(yaml.safe_load_all(manifest))
+    matrix.check(CHART, docs, zones)
     expected = inventory(manifest)
     rows = [dict(group=g, kind=k, namespace=n, name=m, status="Synced")
             for g, k, n, m in expected]
@@ -29,7 +31,7 @@ for env, profile in profiles.items():
     rows[0]["status"] = "OutOfSync"
     assert not converged(rows, expected)
     namespaces = {d["metadata"]["name"]: d for d in docs if d["kind"] == "Namespace"}
-    policies = {d["metadata"]["namespace"]: d for d in docs if d["kind"] == "NetworkPolicy"}
+    policies = {d["metadata"]["namespace"]: d for d in docs if d["kind"] == "NetworkPolicy" and d["metadata"]["name"] == "default-deny"}
     assert set(namespaces) == set(policies) == {"lc-" + z for z in zones}
     for name, ns in namespaces.items():
         labels = ns["metadata"]["labels"]
@@ -86,7 +88,7 @@ assert spec["project"] == project["metadata"]["name"]
 assert project["spec"]["sourceRepos"] == [spec["source"]["repoURL"]]
 assert project["spec"]["clusterResourceWhitelist"] == [{"group": "", "kind": "Namespace"}]
 assert project["spec"]["namespaceResourceWhitelist"] == [
-    {"group": "networking.k8s.io", "kind": "NetworkPolicy"}]
+    {"group": "networking.k8s.io", "kind": "NetworkPolicy"}, {"group": "", "kind": "ServiceAccount"}]
 assert LOCK["kubernetes"]["minimum"] == LOCK["kubectl"] == LOCK["kubernetes"]["maximum"]
 assert set(LOCK["formatMajors"]) == set("postgresql kafka flink clickhouse iceberg temporal".split())
 assert all(type(n) is int and n > 0 for n in LOCK["formatMajors"].values())

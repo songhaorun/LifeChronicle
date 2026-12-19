@@ -1,0 +1,43 @@
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: lc-identity
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+  validations:
+    - expression: "object.spec.serviceAccountName != 'default'"
+      message: dedicated identity required
+    - expression: >-
+        !has(object.metadata.labels) || !('lifechronicle.io/sa' in object.metadata.labels) ||
+        object.metadata.labels['lifechronicle.io/sa'] == object.spec.serviceAccountName
+      message: workload identity mismatch
+    - expression: >-
+        !object.spec.serviceAccountName.startsWith('lc-') ||
+        ((!has(object.spec.automountServiceAccountToken) || !object.spec.automountServiceAccountToken) &&
+        (!has(object.spec.volumes) || object.spec.volumes.all(v, !has(v.projected) ||
+        v.projected.sources.all(s, !has(s.serviceAccountToken)))))
+      message: business token forbidden
+    - expression: >-
+        !has(object.metadata.labels) || !('app.kubernetes.io/name' in object.metadata.labels) ||
+        !object.metadata.labels['app.kubernetes.io/name'].startsWith('argocd-') ||
+        object.metadata.labels['app.kubernetes.io/name'] == object.spec.serviceAccountName
+      message: management identity mismatch
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: lc-identity
+spec:
+  policyName: lc-identity
+  validationActions: [Deny]
+  matchResources:
+    namespaceSelector:
+      matchExpressions:
+        - key: lifechronicle.io/zone
+          operator: Exists

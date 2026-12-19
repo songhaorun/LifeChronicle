@@ -221,6 +221,7 @@ def rebuild(name, directory):
     print("Kubernetes", actual)
     k("get", "storageclass", "standard")
     run("kubectl", "--context", "kind-" + name, "apply", "-f", "-", data=zones)
+    run("kubectl", "--context", "kind-" + name, "apply", "-f", ROOT / "bootstrap/identity.yaml")
     # Account for service translation before or after policy evaluation.
     def default_get(resource, *args):
         return json.loads(run("kubectl", "--context", "kind-" + name, "-n", "default",
@@ -238,6 +239,15 @@ def rebuild(name, directory):
                for net in map(ipaddress.ip_network, git_ranges) if net.is_global]
     objects = list(yaml.safe_load_all(manifest))
     for obj in objects:
+        if obj and obj["kind"] == "ClusterRole" and obj["metadata"]["name"] == "argocd-application-controller":
+            # Core defaults to wildcard administration. Only track the root chart.
+            obj["rules"] = [
+                {"apiGroups": [group], "resources": resources,
+                 "verbs": ["get", "list", "watch", "create", "patch", "update"]}
+                for group, resources in [("", ["namespaces", "serviceaccounts"]),
+                                         ("networking.k8s.io", ["networkpolicies"])]]
+        if obj and obj["kind"] == "ConfigMap" and obj["metadata"]["name"] == "argocd-cm":
+            obj.setdefault("data", {})["resource.respectRBAC"] = "normal"
         if obj and obj["kind"] == "Deployment" and obj["metadata"]["name"] == "argocd-repo-server":
             obj["spec"]["template"]["spec"]["hostAliases"] = aliases
     k("apply", "--server-side", "-f", "-", data=yaml.safe_dump_all([o for o in objects if o]))
