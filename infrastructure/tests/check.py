@@ -44,11 +44,12 @@ for env, profile in profiles.items():
     print("INF-C001", env, "lint/schema/render OK")
 
 chart = yaml.safe_load((CHART / "Chart.yaml").read_text())
-assert not chart.get("dependencies") and not LOCK["operators"]
-assert LOCK["charts"] == {chart["name"]: chart["version"]}
-for version in [chart["version"], *(LOCK[k] for k in ("kind", "kubectl", "helm", "argocd"))]:
+assert not chart.get("dependencies") and set(LOCK["operators"]) == {"cert-manager", "external-secrets"}
+assert LOCK["charts"] == {chart["name"]: chart["version"], **LOCK["operators"]}
+for version in [*LOCK["charts"].values(), *(LOCK[k] for k in ("kind", "kubectl", "helm", "argocd"))]:
     assert re.fullmatch(r"\d+\.\d+\.\d+", version)
-assert set(LOCK["images"]) == {"argocd", "node", "redis", "probe"}
+assert set(LOCK["images"]) == {"argocd", "node", "redis", "probe", "controller", "webhook",
+                               "cainjector", "acmesolver", "external-secrets"}
 for image in LOCK["images"].values():
     assert re.fullmatch(r"[\w./-]+:v?\d+\.\d+\.\d+(-alpine)?@sha256:[0-9a-f]{64}", image)
 assert LOCK["images"]["node"].startswith("kindest/node:v" + LOCK["kubectl"] + "@")

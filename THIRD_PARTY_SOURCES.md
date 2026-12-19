@@ -167,3 +167,7 @@ CANDIDATE，Owner @songhaorun。仅供隔离 kind 测试，版本和摘要见
 
 - TCP 夹具使用 [Python Alpine 官方镜像](https://github.com/docker-library/repo-info/blob/master/repos/python/remote/3.13.18-alpine.md)，
   Python 为 PSF-2.0，Alpine 各包分别授权。
+- [cert-manager v1.20.5](https://github.com/cert-manager/cert-manager/releases/tag/v1.20.5)
+  和 [External Secrets 2.15.0](https://github.com/external-secrets/external-secrets/releases/tag/helm-chart-2.15.0)
+  均为 Apache-2.0。运行时下载官方 Chart，校验 SHA-256，收窄 RBAC 和 CRD，
+  将镜像替换为 Quay / GHCR 对应标签的 OCI 索引摘要。

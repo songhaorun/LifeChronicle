@@ -13,6 +13,7 @@ import time
 import uuid
 
 import yaml
+import operators
 
 ROOT = Path(__file__).resolve().parents[1]
 LOCK = yaml.safe_load((ROOT / "versions.yaml").read_text())
@@ -200,6 +201,7 @@ def rebuild(name, directory):
         print(version)
     config = directory / "config"
     os.environ["KUBECONFIG"] = str(config)
+    controllers = operators.render(directory, ROOT, LOCK, run, download)
     manifest = core(directory)
     zones = render("local")
     if name not in run("kind", "get", "clusters").splitlines():
@@ -231,9 +233,20 @@ def rebuild(name, directory):
     slices = default_get("endpointslices", "-l", "kubernetes.io/service-name=kubernetes")
     for item in slices["items"]:
         api_ips.extend((ip, 6443) for ep in item["endpoints"] for ip in ep["addresses"])
+    def cluster(*args, data=None):
+        return run("kubectl", "--context", "kind-" + name, *args, data=data)
+
+    def apply(objects):
+        cluster("apply", "--server-side", "-f", "-", data=json.dumps(
+            {"apiVersion": "v1", "kind": "List", "items": objects}))
+
     git_ranges = sorted({addr[0] + "/32" for *_, addr in socket.getaddrinfo(
         "github.com", 443, socket.AF_INET, socket.SOCK_STREAM)})
-    k("apply", "-f", "-", data=yaml.safe_dump_all([*bootstrap_egress(api_ips, git_ranges), *bootstrap_ingress()]))
+    bootstrap = list(bootstrap_egress(api_ips, git_ranges))
+    api = [r for r in bootstrap[0]["spec"]["egress"]
+           if any("ipBlock" in p or "namespaceSelector" in p for p in r["to"])]
+    operators.install(controllers, api, cluster, apply, ROOT)
+    k("apply", "-f", "-", data=yaml.safe_dump_all([*bootstrap, *bootstrap_ingress()]))
     # Use the same DNS result for the Pod and its /32 rule. Keep HTTPS host verification.
     aliases = [{"ip": str(net.network_address), "hostnames": ["github.com"]}
                for net in map(ipaddress.ip_network, git_ranges) if net.is_global]
@@ -263,7 +276,7 @@ def rebuild(name, directory):
     if enabled == "false":
         raise RuntimeError("Argo CD in-cluster destination disabled")
     print("Argo CD in-cluster destination enabled")
-    for crd in LOCK["crds"]:
+    for crd in (n for n in LOCK["crds"] if n.endswith(".argoproj.io")):
         k("wait", "--for=condition=Established", "crd/" + crd, "--timeout=120s")
     for resource in ["deploy/argocd-redis", "deploy/argocd-repo-server",
                      "deploy/argocd-applicationset-controller", "sts/argocd-application-controller"]:

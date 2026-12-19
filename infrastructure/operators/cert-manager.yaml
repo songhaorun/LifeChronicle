@@ -1,0 +1,16 @@
+crds:
+  enabled: true
+startupapicheck:
+  enabled: false
+global:
+  leaderElection:
+    namespace: lc-control
+extraArgs:
+  - --namespace=lc-control
+  - --controllers=*,-ingress-shim,-orders,-challenges,-certificaterequests-issuer-acme,-certificaterequests-issuer-vault,-certificaterequests-issuer-venafi
+cainjector:
+  extraArgs:
+    - --namespace=lc-control
+    - --enable-certificates-data-source=false
+    - --enable-customresourcedefinitions-injectable=false
+    - --enable-apiservices-injectable=false
