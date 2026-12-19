@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import re
 import secrets
+import socket
 import subprocess
 import sys
 import time
@@ -196,8 +197,8 @@ def rebuild(name, directory):
     api_ips = [(default_get("service")["spec"]["clusterIP"], 443)]
     for subset in default_get("endpoints")["subsets"]:
         api_ips.extend((a["ip"], 6443) for a in subset["addresses"])
-    git_ranges = json.loads(run("curl", "-fsSL", "--retry", "3", "--max-time", "30",
-                                "https://api.github.com/meta"))["git"]
+    git_ranges = sorted({addr[0] + "/32" for *_, addr in socket.getaddrinfo(
+        "github.com", 443, socket.AF_INET, socket.SOCK_STREAM)})
     k("apply", "-f", "-", data=yaml.safe_dump_all(bootstrap_egress(api_ips, git_ranges)))
     k("apply", "--server-side", "-f", "-", data=manifest)
     # Core lacks argocd-server, which normally initializes this setting.

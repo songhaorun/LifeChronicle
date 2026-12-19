@@ -36,11 +36,12 @@ jobs:
           KUBECONFIG: .tools/${{ env.CLUSTER }}/config
         run: |
           test -s "$KUBECONFIG" || exit 0
-          kubectl --context "kind-$CLUSTER" -n lc-gitops get application lc-root -o json |
-            python infrastructure/scripts/diagnostics.py || echo "Application unavailable"
+          if app=$(kubectl --context "kind-$CLUSTER" -n lc-gitops get application lc-root -o json); then
+            python infrastructure/scripts/diagnostics.py <<< "$app"
+          fi
           kubectl get nodes
           kubectl -n lc-gitops get pods
-          kubectl -n lc-gitops get applications -o custom-columns=SYNC:.status.sync.status,HEALTH:.status.health.status,PHASE:.status.operationState.phase,REASON:.status.conditions[*].type
+          kubectl -n lc-gitops get applications -o custom-columns=SYNC:.status.sync.status,HEALTH:.status.health.status,PHASE:.status.operationState.phase,REASON:.status.conditions[*].type || echo "Application unavailable"
           kubectl -n lc-gitops get events -o custom-columns=KIND:.involvedObject.kind,REASON:.reason
       - name: Delete dedicated cluster
         if: always() && env.OWNED == 'true'

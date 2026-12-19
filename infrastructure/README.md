@@ -28,7 +28,8 @@ CRD Established 和各工作负载 rollout，最后交给 root Application 按 G
 后续安全、Operator、存储、平台、观测、初始化和服务按规范 §12 另行接入。
 保留双向默认拒绝。仅为 lc-gitops 中指定组件增加启动所需的 DNS、集群 API、
 Redis、repo-server 和 Git HTTPS 出站规则。按专属 kind 集群的 IPv4 地址与
-[GitHub Meta](https://api.github.com/meta) 的 git 网段生成，获取失败则停止。
+运行时 github.com 的公网 IPv4 地址生成 /32 规则，解析失败则停止。
+若 Git 地址变更或节点和 Pod 的 DNS 结果不同，重新核对地址和部署，勿放开全网。
 CIDR 规则无法区分同一地址上的不同仓库。实际安全隔离及正反向测试属于 R1-02。
 不要将此引导直接用于共享或生产集群。
 
