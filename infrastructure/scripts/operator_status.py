@@ -15,6 +15,6 @@ for ns, deploy in [("lc-control", n) for n in ("cert-manager", "cert-manager-web
     for line in p.stdout.splitlines():
         found = [c for c in categories if c.lower() in line.lower()]
         if found:
-            resources = re.findall(r'\b(?:secrets|namespaces|certificates|clusterissuers|issuers|orders|leases|serviceaccounts|configmaps|generatorstates|certificaterequests|validatingwebhookconfigurations|mutatingwebhookconfigurations)\b', line)
+            resources = re.findall(r'\b(?:challenges|ingresses|pods|services|secrets|namespaces|certificates|clusterissuers|issuers|orders|leases|serviceaccounts|configmaps|generatorstates|certificaterequests|validatingwebhookconfigurations|mutatingwebhookconfigurations)\b', line)
             print(deploy, sorted(set(resources)), found)
             categories = [c for c in categories if c not in found]

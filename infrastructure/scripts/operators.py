@@ -15,6 +15,11 @@ def narrow(obj):
                 obj["roleRef"]["kind"] = "Role"
             else:
                 obj["rules"] = [r for r in obj["rules"] if "orders" not in r["resources"]]
+                if name == "cert-manager-controller-certificates":
+                    # The upstream ingress-shim role also supplies the request lifecycle.
+                    obj["rules"].append({"apiGroups": ["cert-manager.io"],
+                                         "resources": ["certificaterequests"],
+                                         "verbs": ["create", "delete"]})
         elif name == "cert-manager-cainjector":
             if kind == "ClusterRole":
                 obj["rules"] = [

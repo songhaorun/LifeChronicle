@@ -45,6 +45,9 @@ jobs:
           fi
           kubectl get nodes
           python infrastructure/scripts/operator_status.py
+          for kind in certificates certificaterequests issuers secretstores externalsecrets; do
+            kubectl get "$kind" -A -o custom-columns=NS:.metadata.namespace,NAME:.metadata.name,REASON:.status.conditions[*].reason || echo "CRD unavailable"
+          done
           kubectl get events -A --field-selector type=Warning -o custom-columns=NS:.metadata.namespace,KIND:.involvedObject.kind,REASON:.reason | tail -30
           kubectl get pods -A -o custom-columns=NS:.metadata.namespace,POD:.metadata.name,PHASE:.status.phase,WAIT:.status.containerStatuses[*].state.waiting.reason
           kubectl -n lc-gitops get pods
