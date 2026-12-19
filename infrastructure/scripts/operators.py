@@ -28,6 +28,9 @@ def narrow(obj):
                      "verbs": verbs, **extra}
                     for verbs, extra in [(["get", "list", "watch"], {}),
                                          (["update", "patch"], {"resourceNames": ["cert-manager-webhook"]})]]
+        elif name == "cert-manager-controller-approve:cert-manager-io" and kind == "ClusterRole":
+            obj["rules"][0]["resourceNames"] = ["issuers.cert-manager.io/lc-control.lc-self",
+                                                "issuers.cert-manager.io/lc-control.lc-local"]
         elif name not in ("cert-manager-controller-approve:cert-manager-io",
                           "cert-manager-webhook:subjectaccessreviews"):
             return False
