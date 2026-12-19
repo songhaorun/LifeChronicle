@@ -1,0 +1,81 @@
+# Keys are ServiceAccount names. Absent grants are denied. DNS is explicit per client.
+lc-gateway:
+  zone: edge
+  dns: true
+  rbac: []
+  grants: {lc-ingestion: submit, lc-control-api: identity, lc-otel: export}
+lc-ingestion:
+  zone: streaming
+  port: 8443
+  dns: true
+  rbac: []
+  grants:
+    lc-control-api: identity-registry-read
+    lc-opa-control: decide
+    lc-ack-db: ack-rw
+    lc-kafka: produce-registered
+    lc-objects: series-put
+    lc-valkey: ingestion-cache-rw
+    lc-otel: export
+lc-control-api:
+  zone: control
+  port: 8443
+  dns: true
+  rbac: []
+  grants: {lc-control-db: control-rw, lc-valkey: control-cache-rw, lc-opa-control: decide, lc-otel: export}
+lc-opa-control:
+  zone: control
+  port: 8181
+  dns: true
+  rbac: []
+  grants: {lc-otel: export}
+lc-flink:
+  zone: processing
+  dns: true
+  rbac: []
+  grants: {lc-kafka: consume-registered, lc-control-api: registry-read, lc-otel: export}
+lc-hot-sink:
+  zone: processing
+  dns: true
+  rbac: []
+  grants: {lc-kafka: consume-hot, lc-clickhouse: hot-insert, lc-otel: export}
+lc-lake-sink:
+  zone: processing
+  dns: true
+  rbac: []
+  grants: {lc-kafka: consume-lake, lc-catalog: lake-commit, lc-objects: lake-put, lc-otel: export}
+lc-cold-query:
+  zone: processing
+  port: 8443
+  dns: true
+  rbac: []
+  grants: {lc-catalog: tables-read, lc-objects: lake-get, lc-audit: append, lc-otel: export}
+lc-projection:
+  zone: processing
+  dns: true
+  rbac: []
+  grants: {lc-derived: derived-read, lc-opa-control: decide, lc-delay: enqueue, lc-snapshot-write: publish, lc-otel: export}
+lc-query:
+  zone: private-api
+  dns: true
+  rbac: []
+  grants: {lc-control-api: identity, lc-clickhouse: hot-read, lc-cold-query: query, lc-valkey: query-cache-read, lc-opa-control: decide, lc-otel: export}
+lc-public-api:
+  zone: public-api
+  dns: true
+  rbac: []
+  grants: {lc-snapshot-read: read, lc-opa-control: decide, lc-otel: export}
+lc-control-db: {zone: storage, port: 5432, rbac: [], grants: {}}
+lc-ack-db: {zone: storage, port: 5432, rbac: [], grants: {}}
+lc-clickhouse: {zone: storage, port: 9440, rbac: [], grants: {}}
+lc-catalog: {zone: storage, port: 8181, rbac: [], grants: {}}
+lc-objects: {zone: storage, port: 9000, rbac: [], grants: {}}
+lc-kafka: {zone: streaming, port: 9093, rbac: [], grants: {}}
+lc-valkey: {zone: storage, port: 6379, rbac: [], grants: {}}
+lc-derived: {zone: processing, port: 8443, rbac: [], grants: {}}
+lc-delay: {zone: processing, port: 8443, rbac: [], grants: {}}
+lc-audit: {zone: control, port: 8443, rbac: [], grants: {}}
+lc-snapshot-read: {zone: public-api, port: 8443, rbac: [], grants: {}}
+lc-snapshot-write: {zone: public-api, port: 8443, rbac: [], grants: {}}
+lc-snapshot-admin: {zone: public-api, port: 8443, rbac: [], grants: {}}
+lc-otel: {zone: observability, port: 4317, rbac: [], grants: {}}

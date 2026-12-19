@@ -1,0 +1,47 @@
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata: {name: lc-self, namespace: lc-control}
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata: {name: lc-root-ca, namespace: lc-control}
+spec:
+  isCA: true
+  commonName: lc-local
+  duration: 720h
+  renewBefore: 168h
+  privateKey: {algorithm: ECDSA, size: 256, rotationPolicy: Always}
+  secretName: lc-root-ca
+  issuerRef: {name: lc-self}
+---
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata: {name: lc-local, namespace: lc-control}
+spec:
+  ca: {secretName: lc-root-ca}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata: {name: lc-control-api, namespace: lc-control}
+spec:
+  secretName: lc-control-tls
+  duration: 2h
+  renewBefore: 30m
+  dnsNames: [lc-control-api.lc-control.svc]
+  privateKey: {algorithm: ECDSA, size: 256, rotationPolicy: Always}
+  issuerRef: {name: lc-local}
+---
+apiVersion: external-secrets.io/v1
+kind: SecretStore
+metadata: {name: lc-provider, namespace: lc-edge}
+spec:
+  provider:
+    kubernetes:
+      remoteNamespace: lc-edge
+      server:
+        url: https://kubernetes.default.svc
+        caProvider: {type: ConfigMap, name: kube-root-ca.crt, key: ca.crt}
+      auth:
+        serviceAccount: {name: lc-source-reader}
