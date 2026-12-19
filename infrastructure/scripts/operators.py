@@ -1,4 +1,8 @@
 """Digest-checked local controllers with namespace-scoped issuers and stores."""
+import json
+import secrets
+import time
+
 import yaml
 
 NAMESPACES = {"cert-manager": "lc-control", "external-secrets": "lc-edge"}
@@ -126,9 +130,6 @@ def install(objects, api, k, apply, root):
 
 def provision(root, k):
     """Wait for real reconciliation. Never pass generated data through argv."""
-    import json
-    import secrets
-    import time
 
     def ready(resource, name, ns):
         print(k("-n", ns, "wait", "--for=condition=Ready", resource + "/" + name, "--timeout=120s"))

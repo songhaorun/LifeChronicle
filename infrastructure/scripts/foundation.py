@@ -23,6 +23,7 @@ NS = "lc-gitops"
 
 def run(*args, data=None):
     return subprocess.run(args, input=data, text=True, stdout=subprocess.PIPE,
+                          stderr=subprocess.PIPE if data and "stringData" in data else None,
                           check=True).stdout.strip()
 
 
@@ -193,6 +194,7 @@ def restrict_core(objects, desired):
                                ("networking.k8s.io", ["networkpolicies"])]]
     role["rules"].append({"apiGroups": [""], "resources": ["namespaces"],
                           "resourceNames": zones, "verbs": ["patch", "update"]})
+    bindings = []
     for zone in zones:
         meta = {"name": "lc-chart-writer", "namespace": zone}
         rules = []
@@ -203,8 +205,8 @@ def restrict_core(objects, desired):
             rules.append({"apiGroups": [api], "resources": [resource],
                           "resourceNames": [o["metadata"]["name"] for o in subset],
                           "verbs": ["patch", "update"]})
-        objects.append({"apiVersion": group + "/v1", "kind": "Role", "metadata": meta, "rules": rules})
-        objects.append({"apiVersion": group + "/v1", "kind": "RoleBinding", "metadata": meta,
+        bindings.append({"apiVersion": group + "/v1", "kind": "Role", "metadata": meta, "rules": rules})
+        bindings.append({"apiVersion": group + "/v1", "kind": "RoleBinding", "metadata": meta,
                         "subjects": [{"kind": "ServiceAccount", "name": controller, "namespace": NS}],
                         "roleRef": {"apiGroup": group, "kind": "Role", "name": meta["name"]}})
     # Only Redis's password initializer needs an API token.
@@ -218,6 +220,7 @@ def restrict_core(objects, desired):
     ]}}]
     redis["initContainers"][0]["volumeMounts"] = [
         {"name": "init-api", "mountPath": "/var/run/secrets/kubernetes.io/serviceaccount", "readOnly": True}]
+    return bindings
 
 
 def rebuild(name, directory):
@@ -297,7 +300,7 @@ def rebuild(name, directory):
     aliases = [{"ip": str(net.network_address), "hostnames": ["github.com"]}
                for net in map(ipaddress.ip_network, git_ranges) if net.is_global]
     objects = list(yaml.safe_load_all(manifest))
-    restrict_core(objects, desired)
+    apply(restrict_core(objects, desired))
     for obj in objects:
         if obj and obj["kind"] == "ConfigMap" and obj["metadata"]["name"] == "argocd-cm":
             obj.setdefault("data", {})["resource.respectRBAC"] = "normal"
