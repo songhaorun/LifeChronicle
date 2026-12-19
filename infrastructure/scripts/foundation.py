@@ -190,17 +190,25 @@ def rebuild(name, directory):
     k("get", "storageclass", "standard")
     run("kubectl", "--context", "kind-" + name, "apply", "-f", "-", data=zones)
     # Account for service translation before or after policy evaluation.
-    def default_get(resource):
+    def default_get(resource, *args):
         return json.loads(run("kubectl", "--context", "kind-" + name, "-n", "default",
-                              "get", resource, "kubernetes", "-o", "json"))
+                              "get", resource, *args, "-o", "json"))
 
-    api_ips = [(default_get("service")["spec"]["clusterIP"], 443)]
-    for subset in default_get("endpoints")["subsets"]:
-        api_ips.extend((a["ip"], 6443) for a in subset["addresses"])
+    api_ips = [(default_get("service", "kubernetes")["spec"]["clusterIP"], 443)]
+    slices = default_get("endpointslices", "-l", "kubernetes.io/service-name=kubernetes")
+    for item in slices["items"]:
+        api_ips.extend((ip, 6443) for ep in item["endpoints"] for ip in ep["addresses"])
     git_ranges = sorted({addr[0] + "/32" for *_, addr in socket.getaddrinfo(
         "github.com", 443, socket.AF_INET, socket.SOCK_STREAM)})
     k("apply", "-f", "-", data=yaml.safe_dump_all(bootstrap_egress(api_ips, git_ranges)))
-    k("apply", "--server-side", "-f", "-", data=manifest)
+    # Use the same DNS result for the Pod and its /32 rule. Keep HTTPS host verification.
+    aliases = [{"ip": str(net.network_address), "hostnames": ["github.com"]}
+               for net in map(ipaddress.ip_network, git_ranges) if net.is_global]
+    objects = list(yaml.safe_load_all(manifest))
+    for obj in objects:
+        if obj and obj["kind"] == "Deployment" and obj["metadata"]["name"] == "argocd-repo-server":
+            obj["spec"]["template"]["spec"]["hostAliases"] = aliases
+    k("apply", "--server-side", "-f", "-", data=yaml.safe_dump_all([o for o in objects if o]))
     # Core lacks argocd-server, which normally initializes this setting.
     # Only query presence. Send the ephemeral value via stdin, never argv.
     present = k("get", "secret", "argocd-secret", "-o",
@@ -218,6 +226,10 @@ def rebuild(name, directory):
     for resource in ["deploy/argocd-redis", "deploy/argocd-repo-server",
                      "deploy/argocd-applicationset-controller", "sts/argocd-application-controller"]:
         print(k("rollout", "status", resource, "--timeout=240s"))
+    repo_url = yaml.safe_load(root)["spec"]["source"]["repoURL"]
+    k("exec", "deploy/argocd-repo-server", "-c", "argocd-repo-server", "--",
+      "timeout", "30", "git", "ls-remote", "--exit-code", repo_url, "HEAD")
+    print("repo-server Git HTTPS OK")
     k("apply", "-f", ROOT / "bootstrap/argocd/project.yaml")
     k("apply", "-f", "-", data=root)
     # Core has no API server to provision a default project. Wait for the
