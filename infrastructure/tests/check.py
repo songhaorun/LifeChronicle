@@ -48,7 +48,7 @@ assert not chart.get("dependencies") and not LOCK["operators"]
 assert LOCK["charts"] == {chart["name"]: chart["version"]}
 for version in [chart["version"], *(LOCK[k] for k in ("kind", "kubectl", "helm", "argocd"))]:
     assert re.fullmatch(r"\d+\.\d+\.\d+", version)
-assert set(LOCK["images"]) == {"argocd", "node", "redis"}
+assert set(LOCK["images"]) == {"argocd", "node", "redis", "probe"}
 for image in LOCK["images"].values():
     assert re.fullmatch(r"[\w./-]+:v?\d+\.\d+\.\d+(-alpine)?@sha256:[0-9a-f]{64}", image)
 assert LOCK["images"]["node"].startswith("kindest/node:v" + LOCK["kubectl"] + "@")

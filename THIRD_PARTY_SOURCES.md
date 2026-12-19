@@ -158,3 +158,12 @@ Rust 运行时当前锁定的传递包如下；同名不同版本分别列出：
   [PyYAML](https://pypi.org/project/PyYAML/6.0.3/) (MIT) 与 runner 自带工具。
   发布前需复核基础镜像及传递依赖 SBOM、安全公告、版权、NOTICE 与源码义务。
   退出时移除临时集群、工作流和引导依赖，无业务数据迁移。
+
+## 9. INF-002 · R1-02 临时集群安全验收
+
+CANDIDATE，Owner @songhaorun。仅供隔离 kind 测试，版本和摘要见
+[版本锁](infrastructure/versions.yaml)。不分发镜像或上游源码。退出时删除临时集群并回退引导。
+发布前复核基础镜像、传递依赖、SBOM、安全公告、NOTICE 和源码提供义务。
+
+- TCP 夹具使用 [Python Alpine 官方镜像](https://github.com/docker-library/repo-info/blob/master/repos/python/remote/3.13.18-alpine.md)，
+  Python 为 PSF-2.0，Alpine 各包分别授权。
