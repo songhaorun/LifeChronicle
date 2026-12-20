@@ -1,6 +1,7 @@
 """Run future service-native probes. Denials must be authenticated ACL responses."""
 import argparse
 import json
+import re
 from pathlib import Path
 import subprocess
 import yaml
@@ -50,6 +51,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if not args.list and not args.adapter:
         parser.error("native adapter required")
+    failures = []
     for stage, sa, peer, operation, expected in cases():
         if args.stage and args.stage != stage:
             continue
@@ -60,7 +62,10 @@ if __name__ == "__main__":
         result = subprocess.run([args.adapter.resolve()], input=json.dumps(request), text=True,
                                 capture_output=True, timeout=45)
         if result.returncode or result.stdout.strip() != expected:
-            raise SystemExit("native ACL mismatch or unavailable: " + str(request))
+            errors = re.findall(r"(?m)^error:[A-Za-z]+Exception$", result.stderr)
+            print("native ACL mismatch or unavailable", request, errors[:1], flush=True)
+            failures.append(request)
+            continue
         evidence = ""
         if stage == "R1-03" and expected == "deny":
             evidence = ("GroupAuthorizationException" if operation == "other-consumer-group"
@@ -68,3 +73,5 @@ if __name__ == "__main__":
             if "deny:" + evidence not in result.stderr.splitlines():
                 raise SystemExit("missing native denial evidence")
         print(stage, sa, peer, operation, expected, evidence)
+    if failures:
+        raise SystemExit(f"{len(failures)} native ACL operations failed")

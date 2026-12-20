@@ -33,22 +33,25 @@ public final class KafkaProbe {
         return p;
     }
 
-    static String write(String topic, boolean failure) throws Exception {
+    static String write(String topic, boolean readerProbe) throws Exception {
         config.put("acks", "all");
-        config.put("enable.idempotence", "true");
+        // A read-only principal may be rejected by InitProducerId before the
+        // broker checks Produce. Only the forbidden reader probe skips that RPC.
+        config.put("enable.idempotence", Boolean.toString(!readerProbe));
         config.put("max.block.ms", "15000");
         config.put("delivery.timeout.ms", "12000");
         try (var p = new KafkaProducer<>(config, new ByteArraySerializer(), new ByteArraySerializer())) {
             byte[] key = Files.readAllBytes(Path.of("/probe/key"));
-            byte[] value = Files.readAllBytes(Path.of("/probe/" + (topic.equals(RAW) ? "raw" : "fixture")));
+            byte[] value = topic.equals(RAW) ? Base64.getDecoder().decode(System.in.readAllBytes())
+                                             : Files.readAllBytes(Path.of("/probe/fixture"));
             try {
                 RecordMetadata ack = p.send(new ProducerRecord<>(topic, 0, key, value)).get();
                 if (!ack.hasOffset()) throw new IllegalStateException();
-                return "allow";
+                return "ack:" + ack.offset();
             } catch (ExecutionException ex) {
-                if (failure && (ex.getCause() instanceof NotEnoughReplicasException ||
+                if (ex.getCause() instanceof NotEnoughReplicasException ||
                         ex.getCause() instanceof NotEnoughReplicasAfterAppendException ||
-                        ex.getCause() instanceof org.apache.kafka.common.errors.TimeoutException)) {
+                        ex.getCause() instanceof org.apache.kafka.common.errors.TimeoutException) {
                     return "NO_ACK:" + ex.getCause().getClass().getSimpleName();
                 }
                 throw ex;
@@ -56,7 +59,9 @@ public final class KafkaProbe {
         }
     }
 
-    static String consume(String topic, String group, boolean verify) throws Exception {
+    static String consume(String topic, String group, long offset) throws Exception {
+        boolean verify = offset >= 0;
+        byte[] expected = verify ? Base64.getDecoder().decode(System.in.readAllBytes()) : null;
         config.put("auto.offset.reset", "earliest");
         config.put("enable.auto.commit", "false");
         config.put("allow.auto.create.topics", "false");
@@ -65,7 +70,7 @@ public final class KafkaProbe {
             TopicPartition partition = new TopicPartition(topic, 0);
             if (group.equals("-") || verify) {
                 c.assign(List.of(partition));
-                c.seek(partition, 0);
+                c.seek(partition, Math.max(0, offset));
             } else {
                 c.subscribe(List.of(topic));
             }
@@ -73,8 +78,8 @@ public final class KafkaProbe {
             while (System.nanoTime() < end) {
                 var records = c.poll(Duration.ofSeconds(1));
                 for (var record : records) {
-                    if (verify && Arrays.equals(record.key(), Files.readAllBytes(Path.of("/probe/key")))
-                            && Arrays.equals(record.value(), Files.readAllBytes(Path.of("/probe/raw"))))
+                    if (verify && record.offset() == offset && Arrays.equals(record.key(), Files.readAllBytes(Path.of("/probe/key")))
+                            && Arrays.equals(record.value(), expected))
                         return "allow";
                 }
                 if (!verify && !c.assignment().isEmpty()) {
@@ -91,11 +96,10 @@ public final class KafkaProbe {
         String op = a[0], topic = a[1], group = a[2];
         switch (op) {
             case "produce-registered": case "produce-derived": case "produce": case "write-raw":
-            case "no-ack":
-                return write(topic, op.equals("no-ack"));
+                return write(topic, op.equals("produce"));
             case "consume": case "consume-hot": case "consume-lake": case "consume-registered":
             case "read-hot": case "read-lake": case "verify":
-                return consume(topic, group, op.equals("verify"));
+                return consume(topic, group, Long.parseLong(a[3]));
             default:
                 try (var admin = Admin.create(config)) {
                     switch (op) {
@@ -129,7 +133,7 @@ public final class KafkaProbe {
                 System.out.println("deny:" + error.getClass().getSimpleName());
             else {
                 System.out.println("error:" + error.getClass().getSimpleName());
-                System.exit(2);
+                return;
             }
         }
     }
