@@ -1,3 +1,4 @@
+{{- if ne .Values.component "kafka" }}
 ---
 apiVersion: flink.apache.org/v1beta1
 kind: FlinkDeployment
@@ -73,3 +74,4 @@ spec:
     state: running
     upgradeMode: savepoint
     allowNonRestoredState: false
+{{- end }}

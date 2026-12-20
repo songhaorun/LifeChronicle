@@ -30,6 +30,7 @@ jobs:
           export PATH="$RUNNER_TEMP/bin:$PATH"
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
           python infrastructure/scripts/streaming.py check
+          python infrastructure/tests/streaming/contracts.py
       - name: Rebuild dedicated baseline
         run: |
           if kind get clusters | grep -Fx "$CLUSTER"; then exit 1; fi
@@ -39,12 +40,18 @@ jobs:
       - name: Kafka KRaft, Topics and principals
         if: matrix.component == 'kafka'
         run: python infrastructure/scripts/streaming.py kafka
+      - name: Adopt Kafka CRs in Core and sync twice
+        if: matrix.component == 'kafka'
+        run: python infrastructure/scripts/stream_gitops.py kafka
       - name: Native ACL, broker restart and insufficient ISR
         if: matrix.component == 'kafka'
         run: python infrastructure/tests/streaming/kafka.py
       - name: Flink application and persistent S3
         if: matrix.component == 'flink'
         run: python infrastructure/tests/streaming/flink.py
+      - name: Adopt Flink CR in Core and sync twice
+        if: matrix.component == 'flink'
+        run: python infrastructure/scripts/stream_gitops.py flink
       - name: INF-C006 state recovery and rollback
         if: matrix.component == 'flink'
         run: python infrastructure/tests/streaming/recovery.py

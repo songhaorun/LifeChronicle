@@ -1,3 +1,4 @@
+{{- if ne .Values.component "flink" }}
 {{- range $name, $client := .Files.Get "clients.yaml" | fromYaml }}
 ---
 apiVersion: kafka.strimzi.io/v1
@@ -21,4 +22,5 @@ spec:
       - resource: {type: group, name: {{ $client.group }}, patternType: literal}
         operations: [Read, Describe]
       {{- end }}
+{{- end }}
 {{- end }}

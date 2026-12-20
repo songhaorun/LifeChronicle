@@ -1,3 +1,4 @@
+{{- if ne .Values.component "flink" }}
 {{- range $role := list "controller" "broker" }}
 ---
 apiVersion: kafka.strimzi.io/v1
@@ -68,3 +69,4 @@ spec:
       image: {{ .Values.streaming.strimzi.image }}
     userOperator:
       image: {{ .Values.streaming.strimzi.image }}
+{{- end }}

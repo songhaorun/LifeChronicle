@@ -8,6 +8,6 @@ lc.device.latest-state.v1: [user_device_stream, LatestState, Flink, ClickHouse S
 lc.sessions.application.v1: [user_device, ApplicationSession, Flink, "Gold/ClickHouse Sink"]
 lc.sessions.presence.v1: [user, PresenceSession, Flink, "Gold/ClickHouse Sink"]
 lc.processing.late-events.v1: [user_stream, LateEventRecord, Flink, Temporal Trigger]
-lc.processing.errors.v1: [source_partition, ProcessingError, 各处理器, 运维/隔离]
+lc.processing.errors.v1: [source_topic_partition, ProcessingError, 各处理器, 运维/隔离]
 lc.data-quality.v1: [user_device, QualityFinding, Ingestion/Flink, 质量服务]
 lc.audit.events.v1: [actor, AuditEvent, 控制平面, 审计归档]

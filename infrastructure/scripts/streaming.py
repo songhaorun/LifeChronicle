@@ -75,7 +75,14 @@ def operator(key):
                 if "strimzi/operator:" in value:
                     e["value"] = image(key)
                 elif "strimzi/kafka:" in value:
-                    e["value"] = (VERS["kafka"]["version"] + "=" if "=" in value else "") + image("kafka")
+                    if "=" in value:
+                        table = dict(VERS["kafka"]["compatibility"])
+                        table[VERS["kafka"]["version"]] = image("kafka")
+                        if set(table) != {line.split("=")[0] for line in value.split()}:
+                            raise ValueError("missing Strimzi image mapping")
+                        e["value"] = "\n".join(f"{v}={ref}" for v, ref in table.items())
+                    else:
+                        e["value"] = image("kafka")
                 else:
                     env.remove(e)
     return objects
@@ -149,7 +156,7 @@ def install(key):
         rules.append(rule("to", PROCESS, {"component": "jobmanager", "app": "proof"}, 8081))
     apply(policy(ns, "api-" + sa, {"lifechronicle.io/sa": sa}, rules))
     apply(*(o for o in objects if o not in crds))
-    wait(ns, "deployment/" + deploy["metadata"]["name"], "Available")
+    wait(ns, "deployment/" + deploy["metadata"]["name"], "Available", 120)
 
 
 def kafka():
@@ -171,7 +178,7 @@ def kafka():
     objects = render("local")
     apply(*(o for o in objects if o["kind"] == "KafkaNodePool"))
     apply(*(o for o in objects if o["kind"] == "Kafka"))
-    wait(STREAM, "kafka/events", timeout=480)
+    wait(STREAM, "kafka/events", timeout=300)
     apply(*(o for o in objects if o["kind"] in ("KafkaTopic", "KafkaUser")))
     for kind in ("kafkatopics", "kafkausers"):
         print(k("-n", STREAM, "wait", "--for=condition=Ready", "--timeout=180s", kind, "--all"))

@@ -61,6 +61,11 @@ streaming:
     image: quay.io/strimzi/operator:1.4.0@sha256:e06a6319f408b919d357e3dda90c1d675171b984afae485c9c6688295c05e0d9
     crds: v1
   kafka:
+    # Strimzi validates the complete supported-version table on startup.
+    compatibility:
+      4.3.0: quay.io/strimzi/kafka:1.4.0-kafka-4.3.0@sha256:574917236cc55e47962777d3a1914b968e05601810f79b48f40ecfe2eac923a8
+      4.3.1: quay.io/strimzi/kafka:1.4.0-kafka-4.3.1@sha256:93441c9f6fd03e989490b19f3b2e1857d2155f442e89939df961a9f0dad55490
+      4.3.2: quay.io/strimzi/kafka:1.4.0-kafka-4.3.2@sha256:a6510260e8b84b20c240a6bf5c3f0c16649b1234623aa7b7b7d14a1e0b3f97c3
     version: 4.4.0
     image: quay.io/strimzi/kafka:1.4.0-kafka-4.4.0@sha256:701c73e93a5f3b0036b1007332eaa7a333aa164be9e623297062f9b3fda010a0
   flinkOperator:
