@@ -32,7 +32,6 @@ spec:
     s3.endpoint: {{ .Values.endpoint | quote }}
     s3.path.style.access: "true"
     s3.connection.ssl.enabled: "true"
-    s3.endpoint.region: us-east-1
     kubernetes.operator.reconcile.interval: "5 s"
     kubernetes.operator.observer.progress-check.interval: "3 s"
   jobManager:
@@ -61,6 +60,7 @@ spec:
             - {name: ENABLE_BUILT_IN_PLUGINS, value: "flink-s3-fs-hadoop-{{ .Values.streaming.flink.version }}.jar"}
             - {name: JAVA_TOOL_OPTIONS, value: "-XX:ActiveProcessorCount=2 -Djavax.net.ssl.trustStore=/proof/trust.jks -Djavax.net.ssl.trustStoreType=JKS"}
             - {name: AWS_REGION, value: us-east-1}
+            - {name: AWS_DEFAULT_REGION, value: us-east-1}
             - {name: AWS_ACCESS_KEY_ID, valueFrom: {secretKeyRef: {name: proof-state, key: access}}}
             - {name: AWS_SECRET_ACCESS_KEY, valueFrom: {secretKeyRef: {name: proof-state, key: secret}}}
           volumeMounts:

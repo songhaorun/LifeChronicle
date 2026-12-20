@@ -116,5 +116,9 @@ if __name__ == "__main__":
     files(storage())
     deployment, = [o for o in render("local") if o["kind"] == "FlinkDeployment"]
     apply(deployment)
-    until(lambda: get(NS, RESOURCE).get("status", {}).get("jobStatus", {}).get("state") == "RUNNING",
-          "running Job", 300)
+    def running():
+        status = get(NS, RESOURCE).get("status", {})
+        if status.get("jobManagerDeploymentStatus") == "ERROR":
+            raise RuntimeError("Flink operator rejected deployment")
+        return status.get("jobStatus", {}).get("state") == "RUNNING"
+    until(running, "running Job", 210)
