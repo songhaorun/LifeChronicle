@@ -22,11 +22,12 @@ BOUNDARIES = {
     "lc-snapshot-read": ("E10-01", ["publish", "admin"]),
 }
 EXTRA = {
+    "produce-derived": ["consume", "write-raw"],
     "lake-get": ["put", "series-get"], "lake-put": ["series-put"],
     "series-put": ["lake-put", "series-get"], "tables-read": ["commit"],
     "hot-read": ["insert"], "hot-insert": ["select"],
     "query-cache-read": ["set"], "produce-registered": ["consume"],
-    "consume-registered": ["produce"], "consume-hot": ["produce"], "consume-lake": ["produce"],
+    "consume-registered": ["produce"], "consume-hot": ["produce", "read-lake"], "consume-lake": ["produce", "read-hot"],
 }
 
 

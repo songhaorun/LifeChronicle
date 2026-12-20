@@ -1,0 +1,5 @@
+environment: production
+volume: 100Gi
+heap: 2048m
+partitions: 12
+retentionMs: 2592000000

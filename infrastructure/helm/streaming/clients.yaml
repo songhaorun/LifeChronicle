@@ -1,0 +1,13 @@
+lc-ingestion:
+  write: [lc.raw.events.v1, lc.raw.series-metadata.v1, lc.corrections.v1, lc.tombstones.v1, lc.data-quality.v1]
+lc-flink:
+  group: lc-flink-v1
+  read: [lc.raw.events.v1, lc.corrections.v1]
+lc-flink-output:
+  write: [lc.normalized.events.v1, lc.device.latest-state.v1, lc.sessions.application.v1, lc.sessions.presence.v1, lc.processing.late-events.v1, lc.processing.errors.v1, lc.data-quality.v1]
+lc-hot-sink:
+  group: lc-hot-v1
+  read: [lc.device.latest-state.v1, lc.sessions.application.v1, lc.sessions.presence.v1]
+lc-lake-sink:
+  group: lc-lake-v1
+  read: [lc.raw.events.v1, lc.corrections.v1, lc.normalized.events.v1]

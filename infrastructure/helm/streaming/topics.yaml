@@ -1,0 +1,13 @@
+# event-stream-spec §8.1. Roles without deployed identities receive no access.
+lc.raw.events.v1: [device_order, RawEventRecord, Ingestion, "Bronze Sink、Flink"]
+lc.raw.series-metadata.v1: [series_order, RawSeriesRecord, Ingestion, Series Archiver]
+lc.corrections.v1: [target_id, CorrectionRecord, Ingestion, "Flink、Lake Sink"]
+lc.tombstones.v1: [target_id, TombstoneRecord, Ingestion, 删除工作流]
+lc.normalized.events.v1: [device_order, DerivedEventRecord, Flink, "Silver Sink、下游 Job"]
+lc.device.latest-state.v1: [user_device_stream, LatestState, Flink, ClickHouse Sink]
+lc.sessions.application.v1: [user_device, ApplicationSession, Flink, "Gold/ClickHouse Sink"]
+lc.sessions.presence.v1: [user, PresenceSession, Flink, "Gold/ClickHouse Sink"]
+lc.processing.late-events.v1: [user_stream, LateEventRecord, Flink, Temporal Trigger]
+lc.processing.errors.v1: [source_partition, ProcessingError, 各处理器, 运维/隔离]
+lc.data-quality.v1: [user_device, QualityFinding, Ingestion/Flink, 质量服务]
+lc.audit.events.v1: [actor, AuditEvent, 控制平面, 审计归档]

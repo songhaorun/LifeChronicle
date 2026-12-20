@@ -1,0 +1,3 @@
+environment: development
+volume: 10Gi
+heap: 768m

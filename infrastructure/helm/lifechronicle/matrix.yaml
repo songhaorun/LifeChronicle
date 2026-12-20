@@ -79,3 +79,8 @@ lc-snapshot-read: {zone: public-api, port: 8443, rbac: [], grants: {}}
 lc-snapshot-write: {zone: public-api, port: 8443, rbac: [], grants: {}}
 lc-snapshot-admin: {zone: public-api, port: 8443, rbac: [], grants: {}}
 lc-otel: {zone: observability, port: 4317, rbac: [], grants: {}}
+lc-flink-output:
+  zone: processing
+  dns: true
+  rbac: []
+  grants: {lc-kafka: produce-derived, lc-otel: export}

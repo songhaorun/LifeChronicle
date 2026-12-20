@@ -1,0 +1,5 @@
+environment: local
+partitions: 3
+retentionMs: 604800000
+volume: 2Gi
+heap: 384m
