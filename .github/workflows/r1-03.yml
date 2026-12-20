@@ -45,6 +45,9 @@ jobs:
       - name: Flink application and persistent S3
         if: matrix.component == 'flink'
         run: python infrastructure/tests/streaming/flink.py
+      - name: INF-C006 state recovery and rollback
+        if: matrix.component == 'flink'
+        run: python infrastructure/tests/streaming/recovery.py
       - name: Sanitized failure evidence
         if: failure() && env.OWNED == 'true'
         env:
