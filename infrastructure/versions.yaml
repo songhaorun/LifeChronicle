@@ -46,6 +46,7 @@ images:
   acmesolver: quay.io/jetstack/cert-manager-acmesolver:v1.20.5@sha256:ad8df9de893f0200eec00f288550ddd82b99f84aa4085b8dc0339758bb119fac
   external-secrets: ghcr.io/external-secrets/external-secrets:v2.15.0@sha256:6888f243e5f8f7592c6d7fae2a5547c9e33531441b47b53807b9093b25a00e31
 sha256:
+  kafkaClient: 1ab07317eb6633241392449d329dbdc5d9251e6ffc4926860f42dd966e88bdf9
   kind: 517ab7fc89ddeed5fa65abf71530d90648d9638ef0c4cde22c2c11f8097b8889
   kubectl: cfda68cba5848bc3b6c6135ae2f20ba2c78de20059f68789c090166d6abc3e2c
   helm: 3f43c0aa57243852dd542493a0f54f1396c0bc8ec7296bbb2c01e802010819ce

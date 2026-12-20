@@ -39,6 +39,9 @@ jobs:
       - name: Kafka KRaft, Topics and principals
         if: matrix.component == 'kafka'
         run: python infrastructure/scripts/streaming.py kafka
+      - name: Native ACL, broker restart and insufficient ISR
+        if: matrix.component == 'kafka'
+        run: python infrastructure/tests/streaming/kafka.py
       - name: Sanitized failure evidence
         if: failure() && env.OWNED == 'true'
         env:
