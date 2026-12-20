@@ -2,18 +2,32 @@ dockerMinimumMajor: 24
 kubernetes:
   minimum: 1.34.0
   maximum: 1.34.0
-  verified: [1.34.0]
+  verified:
+  - 1.34.0
 kind: 0.30.0
 kubectl: 1.34.0
 helm: 3.18.6
 argocd: 3.1.8
 charts:
-  lifechronicle: 0.1.0
-operators: {}
+  lifechronicle: 0.2.0
+  cert-manager: 1.20.5
+  external-secrets: 2.15.0
+operators:
+  cert-manager: 1.20.5
+  external-secrets: 2.15.0
 crds:
   applications.argoproj.io: v1alpha1
   applicationsets.argoproj.io: v1alpha1
   appprojects.argoproj.io: v1alpha1
+  challenges.acme.cert-manager.io: v1
+  orders.acme.cert-manager.io: v1
+  certificaterequests.cert-manager.io: v1
+  certificates.cert-manager.io: v1
+  clusterissuers.cert-manager.io: v1
+  issuers.cert-manager.io: v1
+  externalsecrets.external-secrets.io: v1
+  generatorstates.generators.external-secrets.io: v1alpha1
+  secretstores.external-secrets.io: v1
 formatMajors:
   postgresql: 17
   kafka: 4
@@ -22,11 +36,19 @@ formatMajors:
   iceberg: 2
   temporal: 1
 images:
+  probe: docker.io/library/python:3.13.18-alpine@sha256:2dafa4c95926379dcc636436837cce19e084c7c42cf65f141e011529febca06e
   node: kindest/node:v1.34.0@sha256:7416a61b42b1662ca6ca89f02028ac133a309a2a30ba309614e8ec94d976dc5a
   argocd: quay.io/argoproj/argocd:v3.1.8@sha256:19ba7f44cba487c4a0c98ac336327c4df04383dff84f87ea1a578972eb62dd17
   redis: docker.io/library/redis:7.2.17-alpine@sha256:2f66de68111e64c3927859f158f8e666066dae2b97d9f82770a6f37a5aa1c335
+  controller: quay.io/jetstack/cert-manager-controller:v1.20.5@sha256:62df7490e10bc668edc34d4083a5439b4b684073eb78ddadf58cf35e655d8298
+  webhook: quay.io/jetstack/cert-manager-webhook:v1.20.5@sha256:85367b4b5a6662e5a05c0f2465815e2dd9e4eb1957a2123be2b20f9de5135252
+  cainjector: quay.io/jetstack/cert-manager-cainjector:v1.20.5@sha256:d08d2695ad3714ba42a04c07f3a15fef6e1accd02716a5ac66ba1fa8f99afca6
+  acmesolver: quay.io/jetstack/cert-manager-acmesolver:v1.20.5@sha256:ad8df9de893f0200eec00f288550ddd82b99f84aa4085b8dc0339758bb119fac
+  external-secrets: ghcr.io/external-secrets/external-secrets:v2.15.0@sha256:6888f243e5f8f7592c6d7fae2a5547c9e33531441b47b53807b9093b25a00e31
 sha256:
   kind: 517ab7fc89ddeed5fa65abf71530d90648d9638ef0c4cde22c2c11f8097b8889
   kubectl: cfda68cba5848bc3b6c6135ae2f20ba2c78de20059f68789c090166d6abc3e2c
   helm: 3f43c0aa57243852dd542493a0f54f1396c0bc8ec7296bbb2c01e802010819ce
   core: 4b51a84c4af81ad02599819b07eec0fb39491014554f36ccf8e30ac41f714a5c
+  cert-manager: 1cd093ea8b069bd136acfdc8d20002096e880ce0944854e78b4448cfb7aa8a15
+  external-secrets: ed94d41cc67e392ea45e370345eb491b0fdc21387f1aaaefcf8e2e6c85089e1d

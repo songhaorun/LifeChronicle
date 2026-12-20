@@ -25,11 +25,16 @@ jobs:
         run: |
           test "$(git rev-parse HEAD)" = "$REVISION"
           python infrastructure/tests/check.py
+          python infrastructure/tests/test_security.py
       - name: INF-C003 and INF-C004
         run: |
           if kind get clusters | grep -Fx "$CLUSTER"; then exit 1; fi
           echo "OWNED=true" >> "$GITHUB_ENV"
           pwsh -File infrastructure/scripts/rebuild-local.ps1 -Name "$CLUSTER"
+      - name: R1-02 admission, API and TCP isolation fixtures
+        env:
+          KUBECONFIG: .tools/${{ env.CLUSTER }}/config
+        run: python infrastructure/tests/live.py
       - name: Sanitized status in run log
         if: failure() && env.OWNED == 'true'
         env:
@@ -40,6 +45,12 @@ jobs:
             python infrastructure/scripts/diagnostics.py <<< "$app"
           fi
           kubectl get nodes
+          python infrastructure/scripts/operator_status.py
+          for kind in certificates certificaterequests issuers secretstores externalsecrets; do
+            kubectl get "$kind" -A -o custom-columns=NS:.metadata.namespace,NAME:.metadata.name,REASON:.status.conditions[*].reason || echo "CRD unavailable"
+          done
+          kubectl get events -A --field-selector type=Warning -o custom-columns=NS:.metadata.namespace,KIND:.involvedObject.kind,REASON:.reason | tail -30
+          kubectl get pods -A -o custom-columns=NS:.metadata.namespace,POD:.metadata.name,PHASE:.status.phase,WAIT:.status.containerStatuses[*].state.waiting.reason
           kubectl -n lc-gitops get pods
           kubectl -n lc-gitops get applications -o custom-columns=SYNC:.status.sync.status,HEALTH:.status.health.status,PHASE:.status.operationState.phase,REASON:.status.conditions[*].type || echo "Application unavailable"
           kubectl -n lc-gitops get events -o custom-columns=KIND:.involvedObject.kind,REASON:.reason

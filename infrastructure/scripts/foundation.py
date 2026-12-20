@@ -13,6 +13,7 @@ import time
 import uuid
 
 import yaml
+import operators
 
 ROOT = Path(__file__).resolve().parents[1]
 LOCK = yaml.safe_load((ROOT / "versions.yaml").read_text())
@@ -22,6 +23,7 @@ NS = "lc-gitops"
 
 def run(*args, data=None):
     return subprocess.run(args, input=data, text=True, stdout=subprocess.PIPE,
+                          stderr=subprocess.PIPE if data and "stringData" in data else None,
                           check=True).stdout.strip()
 
 
@@ -75,7 +77,22 @@ def application(sha):
     return (ROOT / "bootstrap/root-application/root.yaml").read_text().replace("${REVISION}", sha)
 
 
-def sync(k, sha, attempt):
+def inventory(manifest):
+    objects = list(yaml.safe_load_all(manifest))
+    keys = {(o["apiVersion"].rpartition("/")[0], o["kind"],
+             o["metadata"].get("namespace", ""), o["metadata"]["name"]) for o in objects}
+    if not keys or len(keys) != len(objects):
+        raise ValueError("empty or duplicate desired resource")
+    return keys
+
+
+def converged(resources, expected):
+    actual = {(r.get("group", ""), r["kind"], r.get("namespace", ""), r["name"])
+              for r in resources if r.get("status") == "Synced"}
+    return len(resources) == len(expected) and actual == expected
+
+
+def sync(k, sha, attempt, expected):
     marker = uuid.uuid4().hex
     op = {"sync": {"revision": sha}, "info": [{"name": "request", "value": marker}]}
     k("patch", "application", "lc-root", "--type=merge", "-p", json.dumps({"operation": op}))
@@ -103,8 +120,8 @@ def sync(k, sha, attempt):
                 and status.get("sync", {}).get("revision") == sha
                 and status["sync"]["status"] == "Synced"
                 and status.get("health", {}).get("status") == "Healthy"
-                and len(resources) == 20 and all(r["status"] == "Synced" for r in resources)):
-            print(f"INF-C003 sync={attempt} {sha} Synced/Healthy 20/20")
+                and converged(resources, expected)):
+            print(f"INF-C003 sync={attempt} {sha} Synced/Healthy {len(expected)}/{len(expected)}")
             return
         time.sleep(3)
     raise TimeoutError("refresh or drift")
@@ -147,6 +164,65 @@ def bootstrap_egress(api_ips, git_ranges):
         }
 
 
+def bootstrap_ingress():
+    for target, port, sources in [
+        ("redis", 6379, ["application-controller", "repo-server"]),
+        ("repo-server", 8081, ["application-controller", "applicationset-controller"]),
+    ]:
+        def selector(name):
+            return {"matchLabels": {"app.kubernetes.io/name": "argocd-" + name}}
+
+        yield {
+            "apiVersion": "networking.k8s.io/v1", "kind": "NetworkPolicy",
+            "metadata": {"namespace": NS, "name": "accept-" + target},
+            "spec": {"podSelector": selector(target), "policyTypes": ["Ingress"],
+                     "ingress": [{"from": [{"podSelector": selector(s)} for s in sources],
+                                  "ports": [{"port": port, "protocol": "TCP"}]}]},
+        }
+
+
+def restrict_core(objects, desired):
+    """Keep the cluster cache readable and scope mutation to managed resources."""
+    controller = "argocd-application-controller"
+    group = "rbac.authorization.k8s.io"
+    role = next(o for o in objects if o and o["kind"] == "ClusterRole"
+                and o["metadata"]["name"] == controller)
+    zones = [o["metadata"]["name"] for o in desired if o["kind"] == "Namespace"]
+    role["rules"] = [
+        {"apiGroups": [api], "resources": resources, "verbs": ["get", "list", "watch"]}
+        for api, resources in [("", ["namespaces", "serviceaccounts"]),
+                               ("networking.k8s.io", ["networkpolicies"])]]
+    role["rules"].append({"apiGroups": [""], "resources": ["namespaces"],
+                          "resourceNames": zones, "verbs": ["patch", "update"]})
+    bindings = []
+    for zone in zones:
+        meta = {"name": "lc-chart-writer", "namespace": zone}
+        rules = []
+        for kind in ("ServiceAccount", "NetworkPolicy"):
+            subset = [o for o in desired if o["kind"] == kind and o["metadata"]["namespace"] == zone]
+            api = subset[0]["apiVersion"].rpartition("/")[0]
+            resource = {"ServiceAccount": "serviceaccounts", "NetworkPolicy": "networkpolicies"}[kind]
+            rules.append({"apiGroups": [api], "resources": [resource],
+                          "resourceNames": [o["metadata"]["name"] for o in subset],
+                          "verbs": ["patch", "update"]})
+        bindings.append({"apiVersion": group + "/v1", "kind": "Role", "metadata": meta, "rules": rules})
+        bindings.append({"apiVersion": group + "/v1", "kind": "RoleBinding", "metadata": meta,
+                        "subjects": [{"kind": "ServiceAccount", "name": controller, "namespace": NS}],
+                        "roleRef": {"apiGroup": group, "kind": "Role", "name": meta["name"]}})
+    # Only Redis's password initializer needs an API token.
+    redis = next(o for o in objects if o and o["kind"] == "Deployment"
+                 and o["metadata"]["name"] == "argocd-redis")["spec"]["template"]["spec"]
+    redis["automountServiceAccountToken"] = False
+    redis["volumes"] = [{"name": "init-api", "projected": {"sources": [
+        {"serviceAccountToken": {"path": "token", "expirationSeconds": 600}},
+        {"configMap": {"name": "kube-root-ca.crt", "items": [{"key": "ca.crt", "path": "ca.crt"}]}},
+        {"downwardAPI": {"items": [{"path": "namespace", "fieldRef": {"fieldPath": "metadata.namespace"}}]}}
+    ]}}]
+    redis["initContainers"][0]["volumeMounts"] = [
+        {"name": "init-api", "mountPath": "/var/run/secrets/kubernetes.io/serviceaccount", "readOnly": True}]
+    return bindings
+
+
 def rebuild(name, directory):
     if not re.fullmatch("lc-r1-[a-z0-9-]{1,40}", name):
         raise ValueError("dedicated cluster name required")
@@ -168,6 +244,7 @@ def rebuild(name, directory):
         print(version)
     config = directory / "config"
     os.environ["KUBECONFIG"] = str(config)
+    controllers = operators.render(directory, ROOT, LOCK, run, download)
     manifest = core(directory)
     zones = render("local")
     if name not in run("kind", "get", "clusters").splitlines():
@@ -188,7 +265,13 @@ def rebuild(name, directory):
         raise ValueError(f"unexpected Kubernetes version {actual}")
     print("Kubernetes", actual)
     k("get", "storageclass", "standard")
-    run("kubectl", "--context", "kind-" + name, "apply", "-f", "-", data=zones)
+    desired = list(yaml.safe_load_all(zones))
+    # Helm sorts by Kind, so apply the boundary before any additional policy.
+    for wave in ("-20", "-10", "0"):
+        batch = [obj for obj in desired if obj["metadata"].get("annotations", {}).get(
+            "argocd.argoproj.io/sync-wave", "0") == wave]
+        run("kubectl", "--context", "kind-" + name, "apply", "-f", "-", data=yaml.safe_dump_all(batch))
+    run("kubectl", "--context", "kind-" + name, "apply", "-f", ROOT / "bootstrap/identity.yaml")
     # Account for service translation before or after policy evaluation.
     def default_get(resource, *args):
         return json.loads(run("kubectl", "--context", "kind-" + name, "-n", "default",
@@ -198,14 +281,29 @@ def rebuild(name, directory):
     slices = default_get("endpointslices", "-l", "kubernetes.io/service-name=kubernetes")
     for item in slices["items"]:
         api_ips.extend((ip, 6443) for ep in item["endpoints"] for ip in ep["addresses"])
+    def cluster(*args, data=None):
+        return run("kubectl", "--context", "kind-" + name, *args, data=data)
+
+    def apply(objects):
+        cluster("apply", "--server-side", "-f", "-", data=json.dumps(
+            {"apiVersion": "v1", "kind": "List", "items": objects}))
+
     git_ranges = sorted({addr[0] + "/32" for *_, addr in socket.getaddrinfo(
         "github.com", 443, socket.AF_INET, socket.SOCK_STREAM)})
-    k("apply", "-f", "-", data=yaml.safe_dump_all(bootstrap_egress(api_ips, git_ranges)))
+    bootstrap = list(bootstrap_egress(api_ips, git_ranges))
+    api = [r for r in bootstrap[0]["spec"]["egress"]
+           if any("ipBlock" in p or "namespaceSelector" in p for p in r["to"])]
+    operators.install(controllers, api, cluster, apply, ROOT)
+    operators.provision(ROOT, cluster)
+    k("apply", "-f", "-", data=yaml.safe_dump_all([*bootstrap, *bootstrap_ingress()]))
     # Use the same DNS result for the Pod and its /32 rule. Keep HTTPS host verification.
     aliases = [{"ip": str(net.network_address), "hostnames": ["github.com"]}
                for net in map(ipaddress.ip_network, git_ranges) if net.is_global]
     objects = list(yaml.safe_load_all(manifest))
+    apply(restrict_core(objects, desired))
     for obj in objects:
+        if obj and obj["kind"] == "ConfigMap" and obj["metadata"]["name"] == "argocd-cm":
+            obj.setdefault("data", {})["resource.respectRBAC"] = "normal"
         if obj and obj["kind"] == "Deployment" and obj["metadata"]["name"] == "argocd-repo-server":
             obj["spec"]["template"]["spec"]["hostAliases"] = aliases
     k("apply", "--server-side", "-f", "-", data=yaml.safe_dump_all([o for o in objects if o]))
@@ -221,7 +319,7 @@ def rebuild(name, directory):
     if enabled == "false":
         raise RuntimeError("Argo CD in-cluster destination disabled")
     print("Argo CD in-cluster destination enabled")
-    for crd in LOCK["crds"]:
+    for crd in (n for n in LOCK["crds"] if n.endswith(".argoproj.io")):
         k("wait", "--for=condition=Established", "crd/" + crd, "--timeout=120s")
     for resource in ["deploy/argocd-redis", "deploy/argocd-repo-server",
                      "deploy/argocd-applicationset-controller", "sts/argocd-application-controller"]:
@@ -244,7 +342,7 @@ def rebuild(name, directory):
     else:
         raise TimeoutError("initial comparison")
     for attempt in (1, 2):
-        sync(k, sha, attempt)
+        sync(k, sha, attempt, inventory(zones))
     report = directory / "smoke.json"
     report.write_text(json.dumps({"revision": sha, "cluster": name, "syncs": 2, "versions": LOCK}))
     print("INF-C004", name, report, LOCK["images"])

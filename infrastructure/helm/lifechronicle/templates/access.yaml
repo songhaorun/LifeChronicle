@@ -1,0 +1,51 @@
+{{- $matrix := .Files.Get "matrix.yaml" | fromYaml }}
+{{- range $name, $work := $matrix }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name }}
+  namespace: lc-{{ $work.zone }}
+automountServiceAccountToken: false
+{{- if $work.dns }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: dns-{{ $name }}
+  namespace: lc-{{ $work.zone }}
+spec:
+  podSelector:
+    matchLabels: {lifechronicle.io/sa: {{ $name }}}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: kube-system}
+          podSelector:
+            matchLabels: {k8s-app: kube-dns}
+      ports: [{protocol: UDP, port: 53}, {protocol: TCP, port: 53}]
+{{- end }}
+{{- range $target, $scope := $work.grants }}
+{{- $peer := index $matrix $target }}
+{{- range $out := list true false }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ ternary "out" "in" $out }}-{{ $name }}-{{ $target }}
+  namespace: lc-{{ ternary $work.zone $peer.zone $out }}
+spec:
+  podSelector:
+    matchLabels: {lifechronicle.io/sa: {{ ternary $name $target $out }}}
+  policyTypes: [{{ ternary "Egress" "Ingress" $out }}]
+  {{ ternary "egress" "ingress" $out }}:
+    - {{ ternary "to" "from" $out }}:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: lc-{{ ternary $peer.zone $work.zone $out }}}
+          podSelector:
+            matchLabels: {lifechronicle.io/sa: {{ ternary $target $name $out }}}
+      ports: [{protocol: TCP, port: {{ required "missing port" $peer.port }}}]
+{{- end }}
+{{- end }}
+{{- end }}

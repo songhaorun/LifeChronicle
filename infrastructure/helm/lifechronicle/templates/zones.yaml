@@ -7,6 +7,10 @@ metadata:
   annotations:
     argocd.argoproj.io/sync-wave: "-20"
   labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: v1.34
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted
     lifechronicle.io/zone: {{ if eq $zone "gitops" }}management{{ else }}{{ $zone }}{{ end }}
     lifechronicle.io/environment: {{ $.Values.environment }}
     lifechronicle.io/distribution: {{ $.Values.distribution }}
@@ -23,4 +27,13 @@ metadata:
 spec:
   podSelector: {}
   policyTypes: [Ingress, Egress]
+{{- end }}
+{{- range $zone := list "edge" "control" "streaming" "processing" "storage" "private-api" "public-api" "plugins" "observability" "gitops" }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  namespace: lc-{{ $zone }}
+  name: default
+automountServiceAccountToken: false
 {{- end }}
