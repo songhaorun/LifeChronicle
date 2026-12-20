@@ -45,6 +45,10 @@ spec:
     version: {{ .Values.streaming.kafka.version | quote }}
     image: {{ .Values.streaming.kafka.image }}
     authorization: {type: simple}
+    metricsConfig:
+      type: strimziMetricsReporter
+      values:
+        allowList: [".*"]
     listeners:
       - name: secure
         port: 9093
