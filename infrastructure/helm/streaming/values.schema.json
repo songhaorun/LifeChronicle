@@ -3,6 +3,7 @@
   "additionalProperties": false,
   "required": ["environment", "partitions", "retentionMs", "heap", "volume"],
   "properties": {
+    "endpoint": {"type": "string", "pattern": "^https://"},
     "streaming": {"type": "object"},
     "environment": {"enum": ["local", "development", "staging", "production"]},
     "partitions": {"type": "integer", "minimum": 3},

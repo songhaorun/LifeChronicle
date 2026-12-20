@@ -1,0 +1,75 @@
+---
+apiVersion: flink.apache.org/v1beta1
+kind: FlinkDeployment
+metadata: {name: proof, namespace: lc-processing}
+spec:
+  image: {{ .Values.streaming.flink.image }}
+  flinkVersion: v2_2
+  serviceAccount: flink
+  flinkConfiguration:
+    kubernetes.taskmanager.service-account: flink-task
+    kubernetes.rest-service.exposed.type: ClusterIP
+    taskmanager.numberOfTaskSlots: "1"
+    taskmanager.rpc.port: "6122"
+    taskmanager.data.port: "6121"
+    blob.server.port: "6124"
+    jobmanager.rpc.port: "6123"
+    parallelism.default: "1"
+    pipeline.max-parallelism: "16"
+    high-availability.type: kubernetes
+    high-availability.storageDir: s3a://lc-state/proof/ha
+    state.backend.type: hashmap
+    execution.checkpointing.storage: filesystem
+    execution.checkpointing.dir: s3a://lc-state/proof/checkpoints
+    execution.checkpointing.savepoint-dir: s3a://lc-state/proof/savepoints
+    execution.checkpointing.interval: "10 s"
+    execution.checkpointing.timeout: "90 s"
+    execution.checkpointing.mode: EXACTLY_ONCE
+    restart-strategy.type: fixed-delay
+    restart-strategy.fixed-delay.attempts: "5"
+    restart-strategy.fixed-delay.delay: "3 s"
+    s3.endpoint: {{ .Values.endpoint | quote }}
+    s3.path.style.access: "true"
+    s3.connection.ssl.enabled: "true"
+    s3.endpoint.region: us-east-1
+    kubernetes.operator.reconcile.interval: "5 s"
+    kubernetes.operator.observer.progress-check.interval: "3 s"
+  jobManager:
+    replicas: {{ if has .Values.environment (list "production" "staging") }}2{{ else }}1{{ end }}
+    resources:
+      requests: {memory: "1600m", cpu: "1"}
+  taskManager:
+    resources:
+      requests: {memory: "2048m", cpu: "1"}
+    podTemplate:
+      spec:
+        serviceAccountName: flink-task
+  podTemplate:
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 9999
+        fsGroup: 9999
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: flink-main-container
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          env:
+            - {name: ENABLE_BUILT_IN_PLUGINS, value: "flink-s3-fs-hadoop-{{ .Values.streaming.flink.version }}.jar"}
+            - {name: JAVA_TOOL_OPTIONS, value: "-XX:ActiveProcessorCount=2 -Djavax.net.ssl.trustStore=/proof/trust.jks -Djavax.net.ssl.trustStoreType=JKS"}
+            - {name: AWS_REGION, value: us-east-1}
+            - {name: AWS_ACCESS_KEY_ID, valueFrom: {secretKeyRef: {name: proof-state, key: access}}}
+            - {name: AWS_SECRET_ACCESS_KEY, valueFrom: {secretKeyRef: {name: proof-state, key: secret}}}
+          volumeMounts:
+            - {name: proof, mountPath: /proof, readOnly: true}
+      volumes:
+        - {name: proof, configMap: {name: proof-files}}
+  job:
+    jarURI: local:///proof/recovery.jar
+    entryClass: Recovery
+    parallelism: 1
+    state: running
+    upgradeMode: savepoint
+    allowNonRestoredState: false

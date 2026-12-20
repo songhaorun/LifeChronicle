@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        component: [kafka]
+        component: [kafka, flink]
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
@@ -42,6 +42,9 @@ jobs:
       - name: Native ACL, broker restart and insufficient ISR
         if: matrix.component == 'kafka'
         run: python infrastructure/tests/streaming/kafka.py
+      - name: Flink application and persistent S3
+        if: matrix.component == 'flink'
+        run: python infrastructure/tests/streaming/flink.py
       - name: Sanitized failure evidence
         if: failure() && env.OWNED == 'true'
         env:
