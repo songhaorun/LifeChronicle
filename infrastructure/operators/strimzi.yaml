@@ -1,0 +1,8 @@
+generateNetworkPolicy: false
+rbac:
+  preferNamespaced: true
+extraEnvs:
+  - name: STRIMZI_POD_SECURITY_PROVIDER_CLASS
+    value: io.strimzi.plugin.security.profiles.impl.RestrictedPodSecurityProvider
+  - name: STRIMZI_JAVA_OPTS
+    value: "-XX:ActiveProcessorCount=2"

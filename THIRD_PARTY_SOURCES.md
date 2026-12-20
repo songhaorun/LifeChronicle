@@ -171,3 +171,17 @@ CANDIDATE，Owner @songhaorun。仅供隔离 kind 测试，版本和摘要见
   和 [External Secrets 2.15.0](https://github.com/external-secrets/external-secrets/releases/tag/helm-chart-2.15.0)
   均为 Apache-2.0。运行时下载官方 Chart，校验 SHA-256，收窄 RBAC 和 CRD，
   将镜像替换为 Quay / GHCR 对应标签的 OCI 索引摘要。
+
+## 10. INF-003 · R1-03 隔离验收依赖
+
+CANDIDATE，Owner @songhaorun。精确版本、Chart 源包 SHA-256 和 OCI 索引摘要见
+[版本锁](infrastructure/versions.yaml)。下列项目均为 Apache-2.0。按官方发行物渲染，
+在运行时限定观察范围、镜像和权限，不把上游实现、缓存或镜像提交到仓库。
+仅用于隔离验收。退出时移除专属集群和工作流，正式发布前复核传递依赖、SBOM、NOTICE 和安全公告。
+
+- [Strimzi](https://github.com/strimzi/strimzi-kafka-operator/releases/tag/1.4.0) 及
+  [Apache Kafka](https://github.com/strimzi/strimzi-kafka-operator/blob/1.4.0/kafka-versions.yaml)。
+- [Flink Kubernetes Operator](https://github.com/apache/flink-kubernetes-operator/tree/release-1.16.1/helm/flink-kubernetes-operator)
+  使用官方 Git tag 的校验源包内 Chart 和 CRD。
+  [Flink 运行时](https://github.com/docker-library/repo-info/blob/master/repos/flink/remote/2.2.2-java17.md)。
+- [SeaweedFS](https://github.com/seaweedfs/seaweedfs/releases/tag/4.58) 仅用于 S3 测试，不替代 R1-04。

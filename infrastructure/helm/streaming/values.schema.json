@@ -3,6 +3,7 @@
   "additionalProperties": false,
   "required": ["environment", "partitions", "retentionMs", "heap", "volume"],
   "properties": {
+    "streaming": {"type": "object"},
     "environment": {"enum": ["local", "development", "staging", "production"]},
     "partitions": {"type": "integer", "minimum": 3},
     "retentionMs": {"type": "integer", "minimum": 86400000},
