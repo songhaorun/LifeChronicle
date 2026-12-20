@@ -19,7 +19,6 @@ public final class Recovery {
 
         @Override
         public String map(Long n) throws Exception {
-            Thread.sleep(25); // rate-limit synthetic events, not a readiness check
             long prior = sum.value() == null ? 0 : sum.value();
             long next = prior + n;
             if (next != n * (n + 1) / 2) throw new IllegalStateException("offset/state mismatch");
@@ -36,6 +35,8 @@ public final class Recovery {
         env.setParallelism(1);
         env.setMaxParallelism(16);
         env.fromSequence(1, 1_000_000).uid("events-v1")
+           // Pace before the shuffle so checkpoint barriers do not queue behind buffered events.
+           .map(n -> { Thread.sleep(25); return n; }).returns(Long.class).uid("pace-v1")
            .keyBy(n -> 0).map(new Sum()).uid("sum-v1")
            .filter(line -> line.startsWith("RESTORED") || Long.parseLong(line.split(" ")[1]) % 100 == 0)
            .uid("sample-v1").print().uid("proof-v1");

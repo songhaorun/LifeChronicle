@@ -185,11 +185,13 @@ def kafka():
 
 
 if __name__ == "__main__":
-    if sys.argv[1] == "check":
+    if sys.argv[1:] == ["check"]:
         for env in ("local", "development", "staging", "production"):
             print(env, len(render(env)))
         for key in ("strimzi", "flinkOperator"):
             print(key, len(operator(key)))
-    else:
+    elif sys.argv[1:] == ["kafka"]:
         owned()
         kafka()
+    else:
+        raise SystemExit("usage: streaming.py check|kafka")
