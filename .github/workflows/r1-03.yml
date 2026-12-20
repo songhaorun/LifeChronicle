@@ -31,6 +31,7 @@ jobs:
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
           python infrastructure/scripts/streaming.py check
           python infrastructure/tests/streaming/contracts.py
+          python infrastructure/tests/streaming/test_probes.py
       - name: Rebuild dedicated baseline
         run: |
           if kind get clusters | grep -Fx "$CLUSTER"; then exit 1; fi

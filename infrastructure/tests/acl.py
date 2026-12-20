@@ -61,4 +61,10 @@ if __name__ == "__main__":
                                 capture_output=True, timeout=45)
         if result.returncode or result.stdout.strip() != expected:
             raise SystemExit("native ACL mismatch or unavailable: " + str(request))
-        print(stage, sa, peer, operation, expected)
+        evidence = ""
+        if stage == "R1-03" and expected == "deny":
+            evidence = ("GroupAuthorizationException" if operation == "other-consumer-group"
+                        else "TopicAuthorizationException")
+            if "deny:" + evidence not in result.stderr.splitlines():
+                raise SystemExit("missing native denial evidence")
+        print(stage, sa, peer, operation, expected, evidence)

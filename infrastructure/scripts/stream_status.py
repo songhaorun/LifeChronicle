@@ -22,6 +22,19 @@ for ns, kinds in [(STREAM, ["kafkas", "kafkatopics", "kafkausers", "strimzipodse
         name = pod["metadata"]["name"]
         p = subprocess.run(["kubectl", "-n", ns, "logs", name, "--all-containers", "--tail=160"],
                            text=True, capture_output=True)
-        lines = [s for s in p.stdout.splitlines() if re.search("ERROR|Exception|Caused by:|forbidden", s)]
-        for line in dict.fromkeys(lines[-4:]):
+        lines = [s for s in p.stdout.splitlines() if re.search("ERROR|Exception|Caused by:|forbidden|FATAL|[Ee]rror:|permission denied|unknown flag|[Ff]ailed to", s)]
+        for line in dict.fromkeys(lines[:2] + lines[-5:]):
             print(name, redact(line)[:300])
+
+for app in get("lc-gitops", "applications")["items"]:
+    status = app.get("status", {})
+    print(app["metadata"]["name"], status.get("sync", {}).get("status"),
+          status.get("health", {}).get("status"))
+    for cond in status.get("conditions", [])[:3]:
+        print(redact(cond.get("message", "")))
+    for obj in status.get("resources", []):
+        if obj.get("status") != "Synced":
+            print("diff", obj["kind"], obj["name"], obj.get("status"))
+    for obj in status.get("operationState", {}).get("syncResult", {}).get("resources", []):
+        if obj.get("status") == "SyncFailed":
+            print(obj["name"], redact(obj.get("message", "")))

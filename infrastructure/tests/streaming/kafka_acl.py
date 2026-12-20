@@ -2,7 +2,6 @@
 """Protocol adapter: only native Topic/GroupAuthorizationException means deny."""
 import json
 from pathlib import Path
-import subprocess
 import sys
 
 import yaml
@@ -34,15 +33,23 @@ def probe(sa, op):
              op, topic, user.get("group", "-")).splitlines()[-1]
 
 
+def verdict(result, operation):
+    required = ("GroupAuthorizationException" if operation == "other-consumer-group"
+                else "TopicAuthorizationException")
+    if result == "deny:" + required:
+        return "deny"
+    if result == "allow":
+        return "allow"
+    raise RuntimeError("inconclusive broker response")
+
+
 if __name__ == "__main__":
     owned()
     request = json.load(sys.stdin)
     if request["stage"] != "R1-03" or request["endpoint"] != "lc-kafka":
         raise ValueError("unsupported backend")
     result = probe(request["account"], request["operation"])
-    if result in ("deny:TopicAuthorizationException", "deny:GroupAuthorizationException"):
-        print("deny")
-    elif result == "allow":
-        print("allow")
-    else:
-        raise RuntimeError("inconclusive broker response")
+    outcome = verdict(result, request["operation"])
+    if outcome == "deny":
+        print(result, file=sys.stderr)
+    print(outcome)

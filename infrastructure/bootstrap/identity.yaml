@@ -44,6 +44,17 @@ spec:
         !object.metadata.labels['app.kubernetes.io/name'].startsWith('argocd-') ||
         object.metadata.labels['app.kubernetes.io/name'] == object.spec.serviceAccountName
       message: management identity mismatch
+    - expression: >-
+        !has(object.metadata.labels) || !('strimzi.io/name' in object.metadata.labels) ||
+        !(object.metadata.labels['strimzi.io/name'] in ['events-kafka','events-entity-operator']) ||
+        object.spec.serviceAccountName == object.metadata.labels['strimzi.io/name']
+      message: Kafka platform identity mismatch
+    - expression: >-
+        !has(object.metadata.labels) || !('app' in object.metadata.labels) ||
+        object.metadata.labels['app'] != 'proof' || !('component' in object.metadata.labels) ||
+        ((object.metadata.labels['component'] != 'taskmanager' || object.spec.serviceAccountName == 'flink-task') &&
+         (object.metadata.labels['component'] != 'jobmanager' || object.spec.serviceAccountName == 'flink'))
+      message: Flink platform identity mismatch
 ---
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicyBinding
