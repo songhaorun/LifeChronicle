@@ -7,6 +7,7 @@ import org.apache.kafka.clients.consumer.*;
 import org.apache.kafka.clients.producer.*;
 import org.apache.kafka.common.*;
 import org.apache.kafka.common.errors.*;
+import org.apache.kafka.common.acl.AclOperation;
 import org.apache.kafka.common.serialization.*;
 
 /** Ephemeral mTLS test client. Never emit configuration, exceptions or payloads. */
@@ -41,7 +42,7 @@ public final class KafkaProbe {
         config.put("max.block.ms", "15000");
         config.put("delivery.timeout.ms", "12000");
         try (var p = new KafkaProducer<>(config, new ByteArraySerializer(), new ByteArraySerializer())) {
-            byte[] key = Files.readAllBytes(Path.of("/probe/key"));
+            byte[] key = Files.readAllBytes(Path.of("/probe", topic.equals(RAW) ? "key" : "error-key"));
             byte[] value = topic.equals(RAW) ? Base64.getDecoder().decode(System.in.readAllBytes())
                                              : Files.readAllBytes(Path.of("/probe/fixture"));
             try {
@@ -103,6 +104,24 @@ public final class KafkaProbe {
             default:
                 try (var admin = Admin.create(config)) {
                     switch (op) {
+                        case "inspect":
+                            List<String> topics = List.of(topic.split(","));
+                            var descriptions = admin.describeTopics(topics,
+                                new DescribeTopicsOptions().includeAuthorizedOperations(true))
+                                .allTopicNames().get();
+                            Set<AclOperation> expected = Set.of(AclOperation.DESCRIBE,
+                                group.equals("-") ? AclOperation.WRITE : AclOperation.READ);
+                            for (var name : topics) {
+                                var description = descriptions.get(name);
+                                if (description.partitions().size() != 3 ||
+                                        !expected.equals(description.authorizedOperations()))
+                                    throw new IllegalStateException("unexpected permissions or partition count");
+                                for (var partition : description.partitions()) {
+                                    if (partition.replicas().size() != 3 || partition.isr().size() != 3)
+                                        throw new IllegalStateException("replication not converged");
+                                }
+                            }
+                            break;
                         case "unregistered-topic":
                             admin.describeTopics(List.of("lc.unregistered.v1")).allTopicNames().get();
                             break;

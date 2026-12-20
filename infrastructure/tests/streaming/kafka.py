@@ -1,15 +1,12 @@
 """Owned kind only. Exercise authenticated clients, loss of ISR and disk recovery."""
 import base64
 import json
-import os
 from pathlib import Path
 import subprocess
 import sys
-import time
 
-import yaml
-from kafka_acl import CLIENTS, RAW, namespace, probe
-from streaming import (ROOT, CHART, STATE, STREAM, PROCESS, apply, api, policy,
+from kafka_acl import CLIENTS, namespace, probe
+from streaming import (ROOT, STATE, STREAM, PROCESS, apply, api, policy,
                        image, get, k, owned, until, wait, run)
 from foundation import download
 
@@ -148,4 +145,8 @@ if __name__ == "__main__":
     acl = subprocess.run([sys.executable, HERE.parent / "acl.py", "--stage", "R1-03",
                           "--adapter", HERE / "kafka_acl.py"])
     durability()
+    for sa in CLIENTS:
+        if probe(sa, "inspect") != "allow":
+            raise RuntimeError("authorized operations or replication mismatch for " + sa)
+        print(sa, "all registered topic grants and partitions verified")
     acl.check_returncode()

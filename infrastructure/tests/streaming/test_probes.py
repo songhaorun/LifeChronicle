@@ -1,9 +1,8 @@
 """Reject false positive Kafka authorization evidence and malformed keys."""
-import subprocess
 import unittest
 from unittest.mock import patch
 
-from kafka import fixture
+from payload import fixture, encoded_key
 from kafka_acl import verdict
 
 
@@ -18,7 +17,11 @@ class ProbeTests(unittest.TestCase):
                 verdict(response, "produce")
 
     def test_key_missing(self):
-        with patch("kafka.yaml.safe_load", return_value={"partitioning": {"fields": ["user_id", "stream"]}}):
+        for bad in ([], ["missing"], ["", "0"], [None, "0"]):
+            with self.assertRaises(ValueError):
+                encoded_key(bad, 2)
+        self.assertEqual(encoded_key(["é", "0"], 2).hex(), "00000002c3a90000000130")
+        with patch("payload.yaml.safe_load", return_value={"partitioning": {"fields": ["user_id", "stream"]}}):
             with self.assertRaises(ValueError):
                 fixture()
 

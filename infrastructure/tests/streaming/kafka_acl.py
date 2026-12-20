@@ -27,6 +27,8 @@ def probe(sa, op, offset=-1, value=None):
     topic = (user.get("read") or user["write"])[0]
     topic = {"produce": RAW, "consume": RAW, "write-raw": RAW, "read-hot": HOT,
              "read-lake": RAW, "verify": RAW}.get(op, topic)
+    if op == "inspect":
+        topic = ",".join(user.get("read") or user["write"])
     # Derived contract is not frozen. Only send an opaque fixture to the isolated error topic.
     if op == "produce-derived":
         topic = "lc.processing.errors.v1"

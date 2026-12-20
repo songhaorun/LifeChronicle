@@ -8,6 +8,8 @@ metadata:
   namespace: lc-streaming
   labels: {strimzi.io/cluster: events}
   annotations:
+    lifechronicle.io/owner: {{ index $contract 2 | quote }}
+    lifechronicle.io/key-encoding: utf8-u32be-length-v1
     lifechronicle.io/key: {{ index $contract 0 }}
     lifechronicle.io/value: {{ index $contract 1 }}
     lifechronicle.io/producer: {{ index $contract 2 | quote }}
