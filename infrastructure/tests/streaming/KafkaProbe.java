@@ -39,6 +39,8 @@ public final class KafkaProbe {
         // A read-only principal may be rejected by InitProducerId before the
         // broker checks Produce. Only the forbidden reader probe skips that RPC.
         config.put("enable.idempotence", Boolean.toString(!readerProbe));
+        // Preserve broker errors when retries run out before the delivery deadline.
+        config.put("retries", "2");
         config.put("max.block.ms", "15000");
         config.put("delivery.timeout.ms", "12000");
         try (var p = new KafkaProducer<>(config, new ByteArraySerializer(), new ByteArraySerializer())) {

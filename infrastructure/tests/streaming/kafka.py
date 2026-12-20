@@ -101,13 +101,21 @@ def isr(count):
     return until(describe, f"ISR={count}")[0]
 
 
+def collector_response(result):
+    """Synthetic ingress boundary. Only a committed offset permits success."""
+    prefix, _, detail = result.partition(":")
+    if prefix == "ack" and detail.isascii() and detail.isdigit():
+        return 200, int(detail)
+    return 503, None
+
+
 def durability():
     leader = isr(3)
     event = fixture()["raw"]
     ack = probe("lc-ingestion", "produce-registered", value=event)
-    if not ack.startswith("ack:"):
+    code, offset = collector_response(ack)
+    if code != 200:
         raise RuntimeError("missing durable ACK")
-    offset = int(ack.split(":")[1])
     name = brokers()[leader]
     old = get(STREAM, "pod/" + name)["metadata"]["uid"]
     k("-n", STREAM, "delete", "pod", name, "--timeout=120s")
@@ -128,14 +136,16 @@ def durability():
         k("-n", STREAM, "delete", "pod", *followers, "--timeout=120s")
         isr(1)
         result = probe("lc-ingestion", "produce-registered")
-        if not result.startswith("NO_ACK:"):
+        if collector_response(result) != (503, None):
             raise RuntimeError("false success with insufficient ISR")
+        if result not in ("NO_ACK:NotEnoughReplicasException", "NO_ACK:NotEnoughReplicasAfterAppendException"):
+            raise RuntimeError("missing native replication failure evidence")
         isr(1)
         print("INF-C014 leader available, ISR=1, collector success withheld", result)
     finally:
         k("-n", STREAM, "scale", co, "--replicas=1")
     isr(3)
-    if not probe("lc-ingestion", "produce-registered").startswith("ack:"):
+    if collector_response(probe("lc-ingestion", "produce-registered"))[0] != 200:
         raise RuntimeError("production did not recover")
 
 

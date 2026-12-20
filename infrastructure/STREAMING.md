@@ -65,7 +65,8 @@ python infrastructure/tests/acl.py --stage R1-03 --adapter infrastructure/tests/
 allow 或 deny，拒绝附带固定异常类作为 stderr 证据。不接受网络故障、认证失败或未知结果。
 ISR 测试先确认三副本同步并替换 Leader，核对原始记录。再暂停 Strimzi 调谐，
 删除两个 Broker follower，保留三个 Controller。写入前后均要求 Leader 在线且 ISR 为 1。
-发送启用幂等和 acks=all。无持久结果时禁止成功响应，恢复 ISR 后重新验证。
+发送启用幂等和 acks=all。最小接入探针只在取得有效 offset 后返回 200，否则返回 503。
+故障验收还要求原生副本不足异常，单纯超时不能通过。恢复 ISR 后重新验证。
 这只覆盖最小平台接入路径。正式接入还须持久化逐项终态、处理未知结果和精确重试。
 
 ## Flink 状态与回滚

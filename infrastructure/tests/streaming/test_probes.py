@@ -4,6 +4,7 @@ from unittest.mock import patch
 
 from payload import fixture, encoded_key
 from kafka_acl import verdict
+from kafka import collector_response
 
 
 class ProbeTests(unittest.TestCase):
@@ -15,6 +16,12 @@ class ProbeTests(unittest.TestCase):
                          "deny:GroupAuthorizationException", "NO_ACK:TimeoutException"):
             with self.assertRaises(RuntimeError):
                 verdict(response, "produce")
+
+    def test_no_durable_offset_no_success(self):
+        self.assertEqual(collector_response("ack:0"), (200, 0))
+        for result in ("allow", "ack:", "ack:-1", "ack:0:1", "NO_ACK:TimeoutException",
+                       "NO_ACK:NotEnoughReplicasException", "error:AuthenticationException"):
+            self.assertEqual(collector_response(result), (503, None))
 
     def test_key_missing(self):
         for bad in ([], ["missing"], ["", "0"], [None, "0"]):
