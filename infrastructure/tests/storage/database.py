@@ -18,7 +18,7 @@ def probe(sa, endpoint, op):
     conf = settings(sa)
     try:
         with psycopg.connect(**conf) as conn:
-            assert conn.info.ssl_in_use
+            assert conn.pgconn.ssl_in_use
             if endpoint == "lc-catalog":
                 import lake
                 return lake.probe(conn, conf, sa, op)

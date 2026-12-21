@@ -25,5 +25,5 @@ if __name__ == "__main__":
     try:
         print(execute(*sys.argv[1:]))
     except Exception as exc:
-        print("error:" + type(exc).__name__, flush=True)
+        print("error:" + type(exc).__name__ + "Exception", file=sys.stderr, flush=True)
         sys.exit(1)

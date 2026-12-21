@@ -63,4 +63,6 @@ def verify():
         assert sql(READ) == "1\t7"
     restart(NS, name)
     assert invoke("lc-query", "python", "/suite/native.py", "lc-query", "lc-clickhouse", "hot-read") == "allow"
+    from cluster import isolation
+    isolation([("private-hot", 9440, "lc-query")], hot=True)
     print("INF-C005 hot FINAL, duplicate, insufficient quorum and restart verified")
