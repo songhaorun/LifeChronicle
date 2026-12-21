@@ -13,7 +13,7 @@ ROLES = dict([*DBS.values(), ("lc-lake-sink", "writer"), ("lc-cold-query", "read
 
 def sql(query, db="postgres", zone=NS, name="ledger"):
     return k("-n", zone, "exec", "-i", name + "-1", "-c", "postgres", "--",
-             "psql", "-XAtq", "-v", "ON_ERROR_STOP=1", "-U", "postgres", "-d", db, data=query)
+             "psql", "-XAtq", "-v", "ON_ERROR_STOP=1", "-U", "postgres", "-d", db, "-v", "owner=" + db + "_owner", data=query)
 
 
 def storage_keys(keys, zone, mode):
@@ -43,6 +43,7 @@ def setup(keys):
                                              name=name) == "2")
     for db in DBS:
         sql((HERE / "migrations" / (db + "-001-expand.sql")).read_text())
+        sql((HERE / "migrations/state-002-expand.sql").read_text(), db)
         k("-n", NS, "rollout", "status", "deployment/" + db + "-pool", "--timeout=150s")
     for sa, role in ROLES.items():
         group = "ledger" if role in ("control_api", "ingestion") else "catalog"
@@ -94,13 +95,18 @@ def restore(keys, name, spec, target):
 
 
 def pitr(keys, spec):
+    for db, (_, role) in DBS.items():
+        assert sql(f"SELECT count(*) FROM state.audit WHERE actor='{role}' AND action='INSERT'", db) == "1"
+        sql((HERE / "migrations/state-002-migrate.sql").read_text(), db)
+        assert sql("SELECT generation FROM state.markers WHERE id=1", db) == "1"
+        sql((HERE / "migrations/state-002-contract.sql").read_text(), db)
     backup("ledger")
     for db in DBS:
-        sql("insert into state.markers values (2)", db)
+        sql("insert into state.markers(id) values (2)", db)
     target = sql("SELECT clock_timestamp()")
     time.sleep(1)
     for db in DBS:
-        sql("insert into state.markers values (3)", db)
+        sql("insert into state.markers(id) values (3)", db)
     archive("ledger")
     restart(NS, "ledger-1")
     zone = restore(keys, "ledger", spec, target)

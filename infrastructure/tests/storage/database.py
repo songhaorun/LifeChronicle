@@ -23,7 +23,7 @@ def probe(sa, endpoint, op):
                 import lake
                 return lake.probe(conn, conf, sa, op)
             if op.endswith("-rw"):
-                conn.execute("INSERT INTO state.markers VALUES (1) ON CONFLICT DO NOTHING")
+                conn.execute("INSERT INTO state.markers(id) VALUES (1) ON CONFLICT DO NOTHING")
                 assert conn.execute("SELECT id FROM state.markers WHERE id=1").fetchone() == (1,)
             elif op.endswith("-db"):
                 with psycopg.connect(**dict(conf, dbname=op[:-3])) as cross:
