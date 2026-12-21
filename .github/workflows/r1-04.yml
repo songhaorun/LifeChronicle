@@ -27,3 +27,24 @@ jobs:
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
       - name: Compile verified source releases
         run: python infrastructure/tests/storage/build.py
+      - name: Rebuild dedicated baseline
+        run: |
+          if kind get clusters | grep -Fx "$CLUSTER"; then exit 1; fi
+          echo "OWNED=true" >> "$GITHUB_ENV"
+          pwsh -File infrastructure/scripts/rebuild-local.ps1 -Name "$CLUSTER"
+          echo "KUBECONFIG=.tools/$CLUSTER/config" >> "$GITHUB_ENV"
+      - name: Storage acceptance
+        run: python infrastructure/tests/storage/suite.py
+      - name: Sanitized failure evidence
+        if: failure() && env.OWNED == 'true'
+        env:
+          KUBECONFIG: .tools/${{ env.CLUSTER }}/config
+        run: |
+          test -s "$KUBECONFIG" || exit 0
+          kubectl get pods -A
+          kubectl get events -A --field-selector type=Warning -o custom-columns=OBJECT:.involvedObject.name,REASON:.reason | tail -40
+      - name: Delete dedicated cluster
+        if: always() && env.OWNED == 'true'
+        env:
+          KUBECONFIG: .tools/${{ env.CLUSTER }}/config
+        run: kind delete cluster --name "$CLUSTER"

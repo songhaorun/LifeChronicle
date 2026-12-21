@@ -1,0 +1,47 @@
+import base64
+import os
+import secrets
+
+from cluster import (NS, apply, cases, cert, credential, invoke, k, ns, owned, pod,
+                     resource, run, secret)
+
+
+def objects():
+    users = ["lc-ingestion", "lc-lake-sink", "lc-cold-query"]
+    server = "lc-objects"
+    keys = cert("objects.lc-storage.svc")
+    keys.update({name: credential() for name in [*users, "platform", "archive", "restore", "state"]})
+    keys.update(user="platform", kms="local:" + base64.b64encode(secrets.token_bytes(32)).decode())
+    secret(server, keys)
+    apply(resource("PersistentVolumeClaim", server, spec=dict(accessModes=["ReadWriteOnce"],
+                   resources={"requests": {"storage": "4Gi"}})),
+          resource("Service", "objects", spec=dict(selector={"lifechronicle.io/sa": server},
+                   ports=[dict(port=9000)])))
+
+    def start():
+        pod(server, ["minio", "server", "--certs-dir", "/keys", "/data"], True,
+            {"MINIO_BROWSER": "off", "MINIO_ROOT_USER_FILE": "/keys/user",
+             "MINIO_ROOT_PASSWORD_FILE": "/keys/platform", "MINIO_KMS_SECRET_KEY_FILE": "/keys/kms"})
+
+    start()
+    admin = "import objects as o; o.URL='https://localhost:9000'; "
+    invoke(server, "python", "-c", admin + "o.bootstrap()")
+    for sa in users:
+        secret(sa, {sa: keys[sa], "ca.crt": keys["ca.crt"]})
+        pod(sa)
+    cases(server)
+    for sa in users:
+        assert invoke(sa, "python", "/suite/native.py", sa, server, "cross-bucket") == "deny:AccessDenied"
+    check = admin + "print([o.verify(o.client('platform'), p) for p in (o.SERIES, o.LAKE, o.OTHER)])"
+    versions = invoke(server, "python", "-c", check)
+    k("-n", NS, "delete", "pod", server)
+    start()
+    assert invoke(server, "python", "-c", check) == versions
+    print("INF-C005 S3 TLS, SSE, versions and three object contents verified")
+    return keys
+
+
+if __name__ == "__main__":
+    owned()
+    run("kind", "load", "docker-image", "storage:" + os.environ["REVISION"], "--name", os.environ["CLUSTER"])
+    objects()
