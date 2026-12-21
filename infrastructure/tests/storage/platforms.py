@@ -34,11 +34,11 @@ def install(name):
     k("-n", meta["namespace"], "rollout", "status", "deployment/" + meta["name"], "--timeout=180s")
 
 
-def render(env):
+def render(env, **extra):
     chart = ROOT / "helm/storage"
     assert yaml.safe_load((chart / "Chart.yaml").read_text())["version"] == LOCKS["chart"]
     values = ["-f", ROOT / "environments" / env / "storage.yaml", "-f", "-"]
-    data = json.dumps({"storage": LOCKS})
+    data = json.dumps({"storage": LOCKS, **extra})
     run("helm", "lint", "--strict", chart, *values, data=data)
     return list(yaml.safe_load_all(run("helm", "template", "storage", chart, *values, data=data)))
 

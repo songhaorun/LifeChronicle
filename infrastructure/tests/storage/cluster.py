@@ -48,25 +48,22 @@ def secret(sa, data):
 
 
 def invoke(sa, *command):
-    return k("-n", ns(sa), "exec", sa, "--", *command)
+    target = "lc-objects-0" if sa == "lc-objects" else sa
+    return k("-n", ns(sa), "exec", target, "--", *command)
 
 
-def pod(sa, command=None, disk=False, env=None, credentials=True):
+def pod(sa, credentials=True):
     volumes = [dict(name="keys", secret={"secretName": sa + "-storage"}),
                dict(name="tmp", emptyDir={"medium": "Memory"})]
-    if disk:
-        volumes.append(dict(name="data", persistentVolumeClaim={"claimName": sa}))
     if not credentials:
         volumes = volumes[1:]
     mounts = [dict(name=v["name"], mountPath="/" + v["name"], readOnly=v["name"] == "keys")
               for v in volumes]
     container = dict(name="storage", image="storage:" + os.environ["REVISION"], imagePullPolicy="Never",
-                     command=command or ["sleep", "infinity"], workingDir="/suite",
-                     env=[dict(name=n, value=v) for n, v in {"HOME": "/tmp", **(env or {})}.items()],
+                     command=["sleep", "infinity"], workingDir="/suite",
+                     env=[dict(name="HOME", value="/tmp")],
                      volumeMounts=mounts, securityContext=dict(allowPrivilegeEscalation=False,
                      readOnlyRootFilesystem=True, capabilities={"drop": ["ALL"]}))
-    if disk:
-        container["readinessProbe"] = {"tcpSocket": {"port": 9000}, "periodSeconds": 2}
     item = resource("Pod", sa, ns(sa), spec=dict(serviceAccountName=sa, automountServiceAccountToken=False,
                     containers=[container], volumes=volumes,
                     securityContext=dict(runAsUser=65532, fsGroup=65532, runAsNonRoot=True,

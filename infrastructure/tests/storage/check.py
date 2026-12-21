@@ -29,3 +29,8 @@ for env in ("local", "development", "staging", "production"):
     assert len([o for o in docs if o["kind"] == "ScheduledBackup"]) == 2
     assert len([o for o in docs if o["kind"] == "Pooler"]) == 2
     print(env, "storage profile OK")
+
+objects = [o for o in render("local", objectImage="storage:" + "1" * 40)
+           if o["metadata"]["name"] == "lc-objects" and o["kind"] == "StatefulSet"]
+assert len(objects) == 1
+assert set(objects[0]["spec"]["persistentVolumeClaimRetentionPolicy"].values()) == {"Retain"}

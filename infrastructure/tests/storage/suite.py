@@ -3,7 +3,7 @@ import os
 import secrets
 
 from cluster import (NS, apply, cases, cert, credential, invoke, k, ns, owned, pod,
-                     resource, run, secret)
+                     run, secret)
 
 
 def objects():
@@ -14,17 +14,14 @@ def objects():
                                                "restore-ledger", "restore-catalog", "state"]})
     keys.update(user="platform", kms="local:" + base64.b64encode(secrets.token_bytes(32)).decode())
     secret(server, keys)
-    apply(resource("PersistentVolumeClaim", server, spec=dict(accessModes=["ReadWriteOnce"],
-                   resources={"requests": {"storage": "4Gi"}})),
-          resource("Service", "objects", spec=dict(selector={"lifechronicle.io/sa": server},
-                   ports=[dict(port=9000)])))
+    from platforms import render, restart
+    manifests = render("local", objectImage="storage:" + os.environ["REVISION"])
+    apply(*[o for o in manifests if o["metadata"]["name"] in ("objects", server)])
+    k("-n", NS, "rollout", "status", "statefulset/lc-objects", "--timeout=150s")
 
-    def start():
-        pod(server, ["minio", "server", "--certs-dir", "/keys", "/data"], True,
-            {"MINIO_BROWSER": "off", "MINIO_ROOT_USER_FILE": "/keys/user",
-             "MINIO_ROOT_PASSWORD_FILE": "/keys/platform", "MINIO_KMS_SECRET_KEY_FILE": "/keys/kms"})
+    def restart_objects():
+        restart(NS, "lc-objects-0")
 
-    start()
     admin = "import objects as o; o.URL='https://localhost:9000'; "
     invoke(server, "python", "-c", admin + "o.bootstrap()")
     for sa in users:
@@ -35,13 +32,9 @@ def objects():
         assert invoke(sa, "python", "/suite/native.py", sa, server, "cross-bucket") == "deny:AccessDenied"
     check = admin + "print([o.verify(o.client('platform'), p) for p in (o.SERIES, o.LAKE, o.OTHER)])"
     versions = invoke(server, "python", "-c", check)
-    k("-n", NS, "delete", "pod", server)
-    start()
+    restart_objects()
     assert invoke(server, "python", "-c", check) == versions
     print("INF-C005 S3 TLS, SSE, versions and three object contents verified")
-    def restart_objects():
-        k("-n", NS, "delete", "pod", server)
-        start()
     return keys, restart_objects
 
 

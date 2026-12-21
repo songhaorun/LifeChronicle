@@ -1,0 +1,68 @@
+{{- if and (.Values.objectImage) (not .Values.component) }}
+apiVersion: v1
+kind: Service
+metadata: {name: objects, namespace: lc-storage}
+spec:
+  selector: {lifechronicle.io/sa: lc-objects}
+  ports: [{port: 9000}]
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: {name: lc-objects, namespace: lc-storage}
+spec:
+  serviceName: objects
+  replicas: 1
+  selector: {matchLabels: {lifechronicle.io/sa: lc-objects}}
+  persistentVolumeClaimRetentionPolicy: {whenDeleted: Retain, whenScaled: Retain}
+  template:
+    metadata:
+      labels: {lifechronicle.io/sa: lc-objects}
+    spec:
+      serviceAccountName: lc-objects
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        fsGroup: 65532
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: objects
+          image: {{ .Values.objectImage | quote }}
+          imagePullPolicy: Never
+          command: [minio, server, --certs-dir, /keys, /data]
+          workingDir: /suite
+          env:
+            - {name: HOME, value: /tmp}
+            - {name: MINIO_BROWSER, value: "off"}
+            - {name: MINIO_ROOT_USER_FILE, value: /keys/user}
+            - {name: MINIO_ROOT_PASSWORD_FILE, value: /keys/platform}
+            - {name: MINIO_KMS_SECRET_KEY_FILE, value: /keys/kms}
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {cpu: "2", memory: 1Gi}
+          startupProbe: {tcpSocket: {port: 9000}, periodSeconds: 2, failureThreshold: 60}
+          readinessProbe: {tcpSocket: {port: 9000}, periodSeconds: 2}
+          volumeMounts:
+            - {name: keys, mountPath: /keys, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
+            - {name: data, mountPath: /data}
+      volumes:
+        - {name: keys, secret: {secretName: lc-objects-storage}}
+        - {name: tmp, emptyDir: {medium: Memory}}
+  volumeClaimTemplates:
+    - metadata: {name: data}
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: {requests: {storage: {{ .Values.size }}}}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata: {name: lc-objects, namespace: lc-storage}
+spec:
+  minAvailable: 1
+  selector: {matchLabels: {lifechronicle.io/sa: lc-objects}}
+{{- end }}
