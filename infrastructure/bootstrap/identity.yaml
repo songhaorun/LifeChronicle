@@ -28,6 +28,8 @@ spec:
         object.spec.volumes.all(v,
           (!has(v.projected) || v.projected.sources.all(s, !has(s.secret))) &&
           (!has(v.secret) ||
+           (object.spec.serviceAccountName in ['lc-ingestion','lc-lake-sink','lc-cold-query','lc-control-api','lc-hot-sink','lc-query','lc-objects'] &&
+             v.secret.secretName == object.spec.serviceAccountName + '-storage') ||
            (object.spec.serviceAccountName == 'lc-gateway' && v.secret.secretName == 'lc-gateway-auth') ||
            (object.spec.serviceAccountName in ['lc-ingestion','lc-flink','lc-flink-output','lc-hot-sink','lc-lake-sink'] &&
              v.secret.secretName == object.spec.serviceAccountName + '-tls') ||

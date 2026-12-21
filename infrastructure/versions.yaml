@@ -79,3 +79,25 @@ streaming:
   seaweed:
     version: "4.58"
     image: docker.io/chrislusf/seaweedfs:4.58@sha256:f26673b1a6c7545d8b68f70513ebe07b71d2c5d1173357039e5b679bcb5ea168
+storage:
+  chart: 0.1.0
+  go: golang:1.26.5@sha256:705e964a93a2fd2e75c7d59bb7d781b57e30f12293ffde5175c69229e18fb678
+  python: python:3.12-slim@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14
+  minio:
+    version: RELEASE.2025-10-15T17-29-55Z
+    sha256: be6d0bd3696c3a13a35f02d3a0280b64319c67918b4501c5c3d87f96d000085c
+  mc:
+    version: RELEASE.2025-08-13T08-35-41Z
+    sha256: 29db22500374169a43951c7cef09daf19e7291ea5ba00ac10f321371b0a35b32
+  cnpg:
+    version: 1.30.3
+    sha256: 31b9ff24a7e69de6d2742ffc7f3bfb0363da0a98f5f1495bc625a2ee48177251
+    image: ghcr.io/cloudnative-pg/cloudnative-pg:1.30.3@sha256:9f17767e19b273220953f92a5554da7ed6b4aef8c99eae64340c3f8215136357
+  postgres: ghcr.io/cloudnative-pg/postgresql:17.10@sha256:eb298ae82db3e3f849db57a44bfe6fed4c4a3c95451655611980340409e5c2ec
+  pooler: ghcr.io/cloudnative-pg/pgbouncer:1.25.1@sha256:e6ddfe22d845e603825e235dd8334b21ecd125abea2a2172478f556b8dee2bb8
+  altinity:
+    version: 0.28.0
+    sha256: 48dfb00b35cd1749cb6b52f9eeef8d1e0dc173da136730f31f1a526712e41cf8
+    image: altinity/clickhouse-operator:0.28.0@sha256:d84ea399647fe95b59364b35ed747d194347b0c0749872a126de2e8f606e2efd
+    exporter: altinity/metrics-exporter:0.28.0@sha256:519fd197832f4065ab234ee1074c898bf1a0f75e29d985f09c50943a82306e50
+  clickhouse: clickhouse/clickhouse-server:25.8@sha256:0152dd511befe6a2c2ef53e930726179669b08116da78500b37c51c96ff5ee77

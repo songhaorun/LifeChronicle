@@ -185,3 +185,12 @@ CANDIDATE，Owner @songhaorun。精确版本、Chart 源包 SHA-256 和 OCI 索�
   使用官方 Git tag 的校验源包内 Chart 和 CRD。
   [Flink 运行时](https://github.com/docker-library/repo-info/blob/master/repos/flink/remote/2.2.2-java17.md)。
 - [SeaweedFS](https://github.com/seaweedfs/seaweedfs/releases/tag/4.58) 仅用于 S3 测试，不替代 R1-04。
+
+## 11. INF-004 · R1-04 存储隔离验收
+
+版本及摘要见 [版本锁](infrastructure/versions.yaml)，使用限制见[存储记录](infrastructure/STORAGE.md)。
+
+- [MinIO](https://github.com/minio/minio) 与 [mc](https://github.com/minio/mc) 为 AGPL-3.0 独立进程，仅临时构建，不纳入产品分发。
+- [CloudNativePG](https://github.com/cloudnative-pg/cloudnative-pg) Apache-2.0，[PostgreSQL](https://www.postgresql.org/about/licence/) PostgreSQL License，[PgBouncer](https://www.pgbouncer.org/) ISC。
+- [Altinity Operator](https://github.com/Altinity/clickhouse-operator)、[ClickHouse](https://github.com/ClickHouse/ClickHouse)、[PyIceberg](https://github.com/apache/iceberg-python)、[Arrow](https://github.com/apache/arrow) 与 [Boto3](https://github.com/boto/boto3) 为 Apache-2.0。
+- [Psycopg](https://www.psycopg.org/) 使用 LGPL-3.0 及其上游例外，[SQLAlchemy](https://www.sqlalchemy.org/) 使用 MIT。仅在隔离客户端中运行。[检测依赖锁](infrastructure/tests/storage/requirements.txt)固定 Python wheel 哈希，Go 按源码包的 go.sum 验证模块。发布前复核传递依赖的许可、安全公告及 SBOM。
