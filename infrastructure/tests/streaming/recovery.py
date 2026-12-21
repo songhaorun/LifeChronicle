@@ -76,8 +76,9 @@ def run_recovery():
     k("-n", NS, "patch", RESOURCE, "--type=merge", "-p", '{"spec":{"job":{"state":"suspended"}}}')
 
     def saved():
-        last = status().get("savepointInfo", {}).get("lastSavepoint", {})
-        location = last.get("location", "")
+        # Operator 1.16 records upgrade snapshots here even when snapshot CRs
+        # replace the deprecated savepointInfo history.
+        location = status().get("upgradeSavepointPath") or ""
         if location.startswith("s3a://lc-state/proof/savepoints/") and not pods(TM):
             return location
 
