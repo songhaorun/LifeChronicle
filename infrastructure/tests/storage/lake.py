@@ -100,7 +100,10 @@ def check(table):
         for path in files:
             assert path.endswith(".parquet")
             with table.io.new_input(path).open() as stream:
-                sample = pq.read_table(BytesIO(stream.read()))
+                # The file list is already fixed by the snapshot. Avoid a second
+                # dataset scanner and outstanding background reads at process exit.
+                with pq.ParquetFile(BytesIO(stream.read()), pre_buffer=False) as parquet:
+                    sample = parquet.read(use_threads=False)
             assert sample.num_rows == 1 and sample.column_names == SCHEMA.names
             assert sample.schema.equals(SCHEMA)
             assert all(field.metadata[b"PARQUET:field_id"] == str(i).encode()
@@ -124,14 +127,17 @@ def probe(conn, conf, sa, op):
         catalog = SqlCatalog("private", uri=db.render_as_string(hide_password=False),
                              warehouse="s3://bronze/warehouse", init_catalog_tables="false",
                              **{"py-io-impl": "lake.TrustedIO", "s3.access-key-id": sa})
-        if op == "lake-commit":
-            catalog.create_namespace("bronze", {"location": "s3://bronze/warehouse"})
-            table = catalog.create_table(TABLE, schema=SCHEMA, location="s3://bronze/warehouse/events",
-                                         properties={"format-version": "2"})
-            append(table)
-        elif op != "tables-read":
-            raise ValueError("operation")
-        check(catalog.load_table(TABLE))
+        try:
+            if op == "lake-commit":
+                catalog.create_namespace("bronze", {"location": "s3://bronze/warehouse"})
+                table = catalog.create_table(TABLE, schema=SCHEMA, location="s3://bronze/warehouse/events",
+                                             properties={"format-version": "2"})
+                append(table)
+            elif op != "tables-read":
+                raise ValueError("operation")
+            check(catalog.load_table(TABLE))
+        finally:
+            catalog.close()
     return "allow"
 
 
