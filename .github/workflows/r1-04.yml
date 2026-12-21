@@ -25,6 +25,7 @@ jobs:
           python infrastructure/scripts/foundation.py install "$RUNNER_TEMP/bin"
           export PATH="$RUNNER_TEMP/bin:$PATH"
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          python infrastructure/tests/storage/check.py
       - name: Compile verified source releases
         run: python infrastructure/tests/storage/build.py
       - name: Rebuild dedicated baseline

@@ -54,8 +54,8 @@ def bootstrap():
         s.put_bucket_encryption(Bucket=b, ServerSideEncryptionConfiguration={"Rules": [
             {"ApplyServerSideEncryptionByDefault": {"SSEAlgorithm": "AES256"}}]})
         s.put_bucket_lifecycle_configuration(Bucket=b, LifecycleConfiguration={"Rules": [
-            dict(ID="incomplete", Status="Enabled", Filter={"Prefix": ""},
-                 AbortIncompleteMultipartUpload={"DaysAfterInitiation": 7})]})
+            dict(ID="scratch", Status="Enabled", Filter={"Prefix": "_scratch/"},
+                 Expiration={"Days": 7})]})
         assert s.get_bucket_versioning(Bucket=b)["Status"] == "Enabled"
         assert s.get_bucket_lifecycle_configuration(Bucket=b)["Rules"][0]["Status"] == "Enabled"
     for b, path in [("bronze", SERIES), ("bronze", LAKE), ("bronze", OTHER), ("silver", LAKE)]:
