@@ -16,7 +16,7 @@ def status():
     return get(NS, RESOURCE).get("status", {}).get("jobStatus", {})
 
 
-def checkpoint(minimum=0):
+def checkpoint(minimum=0, bucket="lc-state"):
     job = status()
     if job.get("state") != "RUNNING":
         return None
@@ -26,7 +26,7 @@ def checkpoint(minimum=0):
     except (subprocess.CalledProcessError, KeyError):
         return None
     if completed and completed["id"] > minimum:
-        if not completed["external_path"].startswith("s3a://lc-state/proof/checkpoints/"):
+        if not completed["external_path"].startswith(f"s3a://{bucket}/proof/checkpoints/"):
             raise RuntimeError("unexpected checkpoint location")
         print("completed S3 checkpoint", completed["id"], flush=True)
         return completed["id"]

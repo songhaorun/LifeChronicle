@@ -38,13 +38,19 @@ def objects():
     start()
     assert invoke(server, "python", "-c", check) == versions
     print("INF-C005 S3 TLS, SSE, versions and three object contents verified")
-    return keys
+    def restart_objects():
+        k("-n", NS, "delete", "pod", server)
+        start()
+    return keys, restart_objects
 
 
 if __name__ == "__main__":
     owned()
     run("kind", "load", "docker-image", "storage:" + os.environ["REVISION"], "--name", os.environ["CLUSTER"])
     import postgres
-    keys = objects()
+    keys, restart_objects = objects()
     specs = postgres.setup(keys)
     postgres.pitr(keys, specs["ledger"])
+    postgres.lake(keys, specs["catalog"], restart_objects)
+    import flink_state
+    flink_state.verify(keys)

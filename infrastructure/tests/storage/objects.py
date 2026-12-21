@@ -47,6 +47,7 @@ def policy(name):
 
 
 def bootstrap():
+    print("Preparing six versioned buckets", flush=True)
     s = client("platform")
     for b in BUCKETS:
         s.create_bucket(Bucket=b)

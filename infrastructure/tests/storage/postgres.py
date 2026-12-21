@@ -110,3 +110,29 @@ def pitr(keys, spec):
         assert sql(query, db, zone) == "1\n2"
         assert sql(query, db) == "1\n2\n3"
         print("INF-C012", db, target, "restored 1,2 source 1,2,3")
+
+
+def lake(keys, spec, restart_objects):
+    from cluster import invoke
+    name = "catalog"
+    sql((HERE / "migrations/catalog-001-expand.sql").read_text(), name, name=name)
+    backup(name)
+    reader = "lc-cold-query"
+    cmd = ["python", "/suite/native.py"]
+    assert sql("SELECT count(*) FROM restricted.iceberg_tables", name, name=name) == "1"
+    cases("lc-catalog")
+
+    pointer = "SELECT metadata_location FROM bronze.iceberg_tables WHERE table_name='events'"
+    saved = sql(pointer, name, name=name)
+    assert saved.startswith("s3://bronze/warehouse/events/metadata/")
+    target = sql("SELECT clock_timestamp()", name=name)
+    sql("CREATE TABLE after_target(id int)", name, name=name)
+    archive(name)
+    restart(NS, "catalog-1")
+    restart_objects()
+    assert invoke(reader, *cmd, reader, "lc-catalog", "tables-read") == "allow"
+    zone = restore(keys, name, spec, target)
+    assert sql(pointer, name, zone, name) == saved
+    assert sql("SELECT to_regclass('public.after_target') IS NULL", name, zone, name) == "t"
+    assert sql(pointer, name, name=name) == saved
+    print("INF-C013 catalog pointer, historical snapshots, source offsets and Parquet hashes verified")

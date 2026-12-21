@@ -1,0 +1,86 @@
+"""Two real append transactions, snapshot lineage and independent Parquet reads."""
+from hashlib import sha256
+from io import BytesIO
+
+
+import pyarrow as pa
+import pyarrow.parquet as pq
+from pyarrow.fs import S3FileSystem
+from pyiceberg.catalog.sql import SqlCatalog
+from pyiceberg.io.pyarrow import PyArrowFileIO
+from sqlalchemy import URL
+import objects
+
+TABLE = "bronze.events"
+TOPIC = "lc.raw.events.v1"
+SCHEMA = pa.schema([("topic", pa.string()), ("partition", pa.int32()), ("offset", pa.int64()),
+                    ("raw", pa.binary()), ("digest", pa.string())])
+
+
+class TrustedIO(PyArrowFileIO):
+    def _initialize_s3_fs(self, netloc):
+        user = self.properties["s3.access-key-id"]
+        return S3FileSystem(access_key=user, secret_key=objects.key(user), region="us-east-1",
+                            scheme="https", endpoint_override=objects.URL.removeprefix("https://"),
+                            tls_ca_file_path="/keys/ca.crt", allow_bucket_creation=False)
+
+
+def row(offset):
+    data = f"synthetic-{offset}".encode()
+    return dict(topic=TOPIC, partition=0, offset=offset, raw=data, digest=sha256(data).hexdigest())
+
+
+def append(table):
+    for offset in (1, 2):
+        table.append(pa.Table.from_pylist([row(offset)], schema=SCHEMA),
+                     snapshot_properties={"source": f"{TOPIC}:0:{offset}"})
+    return table
+
+
+def check(table):
+    snapshots = table.snapshots()
+    assert len(snapshots) == 2 and table.metadata.format_version == 2
+    assert snapshots[1].parent_snapshot_id == snapshots[0].snapshot_id
+    assert table.metadata_location.endswith(".metadata.json")
+    for index, snap in enumerate(snapshots, 1):
+        scan = table.scan(snapshot_id=snap.snapshot_id)
+        assert snap.summary["source"] == f"{TOPIC}:0:{index}"
+        expected = [row(n) for n in range(1, index + 1)]
+        assert sorted(scan.to_arrow().to_pylist(), key=lambda r: r["offset"]) == expected
+        files = [task.file.file_path for task in scan.plan_files()]
+        assert len(set(files)) == index
+        rows = []
+        for path in files:
+            assert path.endswith(".parquet")
+            with table.io.new_input(path).open() as stream:
+                sample = pq.read_table(BytesIO(stream.read()))
+            assert sample.num_rows == 1 and sample.column_names == SCHEMA.names
+            assert sample.cast(SCHEMA).schema == SCHEMA
+            rows.extend(sample.to_pylist())
+        assert sorted(rows, key=lambda r: r["offset"]) == expected
+    return [s.snapshot_id for s in snapshots]
+
+
+def probe(conn, conf, sa, op):
+    if op == "other-table":
+        conn.execute("SELECT * FROM restricted.iceberg_tables")
+    elif op == "admin":
+        conn.execute("ALTER TABLE iceberg_tables ADD COLUMN forbidden int")
+    elif op == "commit":
+        conn.execute("UPDATE iceberg_tables SET metadata_location=metadata_location WHERE table_name='events'")
+    else:
+        db = URL.create("postgresql+psycopg2", username=conf["user"], password=conf["password"],
+                        host=conf["host"], database=conf["dbname"],
+                        query={k: conf[k] for k in ("sslmode", "sslrootcert")})
+        catalog = SqlCatalog("private", uri=db.render_as_string(hide_password=False),
+                             warehouse="s3://bronze/warehouse", init_catalog_tables="false",
+                             **{"py-io-impl": "lake.TrustedIO", "s3.access-key-id": sa})
+        if op == "lake-commit":
+            catalog.create_namespace("bronze", {"location": "s3://bronze/warehouse"})
+            table = catalog.create_table(TABLE, schema=SCHEMA, location="s3://bronze/warehouse/events",
+                                         properties={"format-version": "2"})
+            append(table)
+        elif op != "tables-read":
+            raise ValueError("operation")
+        check(catalog.load_table(TABLE))
+    return "allow"
