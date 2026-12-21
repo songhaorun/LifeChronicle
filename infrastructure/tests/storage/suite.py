@@ -44,4 +44,7 @@ def objects():
 if __name__ == "__main__":
     owned()
     run("kind", "load", "docker-image", "storage:" + os.environ["REVISION"], "--name", os.environ["CLUSTER"])
-    objects()
+    import postgres
+    keys = objects()
+    specs = postgres.setup(keys)
+    postgres.pitr(keys, specs["ledger"])

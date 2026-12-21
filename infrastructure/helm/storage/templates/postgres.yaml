@@ -1,0 +1,85 @@
+{{- range $name, $roles := dict "ledger" (list "control_api" "ingestion") "catalog" (list "writer" "reader") }}
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: {{ $name }}
+  namespace: lc-storage
+spec:
+  imageName: {{ $.Values.storage.postgres }}
+  instances: {{ $.Values.instances }}
+  storage:
+    size: {{ $.Values.size }}
+  affinity:
+    podAntiAffinityType: {{ if gt (int $.Values.instances) 1 }}required{{ else }}preferred{{ end }}
+  resources:
+    requests: {cpu: 100m, memory: 256Mi}
+    limits: {cpu: {{ $.Values.cpu | quote }}, memory: {{ $.Values.memory }}}
+  postgresql:
+    parameters:
+      ssl_min_protocol_version: TLSv1.3
+      log_connections: "on"
+      log_disconnections: "on"
+      log_min_error_statement: panic
+      log_parameter_max_length_on_error: "0"
+      archive_timeout: 60s
+    pg_hba:
+      - hostnossl all all all reject
+  {{- if eq $name "ledger" }}
+  certificates:
+    serverAltDNSNames: [control-pool.lc-storage.svc, ack-pool.lc-storage.svc]
+  {{- end }}
+  managed:
+    roles:
+    {{- range $roles }}
+      - name: {{ . }}
+        ensure: present
+        login: true
+        passwordSecret: {name: {{ . | replace "_" "-" }}-login}
+    {{- end }}
+  bootstrap:
+    initdb:
+      database: {{ $name }}
+      owner: {{ $name }}_owner
+  backup:
+    barmanObjectStore:
+      destinationPath: s3://backup/postgres/
+      endpointURL: https://objects.lc-storage.svc:9000
+      endpointCA: {name: archive, key: ca.crt}
+      s3Credentials:
+        accessKeyId: {name: archive, key: id}
+        secretAccessKey: {name: archive, key: key}
+      wal: {compression: gzip}
+      data: {compression: gzip}
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: ScheduledBackup
+metadata: {name: {{ $name }}-nightly, namespace: lc-storage}
+spec:
+  schedule: "0 0 2 * * *"
+  cluster: {name: {{ $name }}}
+  backupOwnerReference: none
+{{- end }}
+{{- range $name := list "control" "ack" }}
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Pooler
+metadata: {name: {{ $name }}-pool, namespace: lc-storage}
+spec:
+  cluster: {name: ledger}
+  instances: {{ $.Values.replicas }}
+  type: rw
+  pgbouncer:
+    poolMode: transaction
+    parameters:
+      max_client_conn: "40"
+      default_pool_size: "5"
+  template:
+    spec:
+      containers:
+        - name: pgbouncer
+          image: {{ $.Values.storage.pooler }}
+          resources:
+            requests: {cpu: 30m, memory: 32Mi}
+            limits: {cpu: 300m, memory: 128Mi}
+{{- end }}
