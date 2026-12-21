@@ -20,6 +20,10 @@ def install(name):
     crds = [o for o in objects if o["kind"] == "CustomResourceDefinition"]
     apply(*crds)
     k("wait", "--for=condition=Established", "--timeout=120s", *["crd/" + o["metadata"]["name"] for o in crds])
+    if name == "altinity":
+        from cluster import credential
+        admin, = [o for o in objects if o["kind"] == "Secret"]
+        admin["stringData"]["password"] = credential()
     deploy, = [o for o in objects if o["kind"] == "Deployment"]
     for c in deploy["spec"]["template"]["spec"]["containers"]:
         locked = entry["exporter" if "metrics-exporter" in c["image"] else "image"]

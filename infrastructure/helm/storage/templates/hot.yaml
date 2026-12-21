@@ -1,0 +1,76 @@
+apiVersion: clickhouse.altinity.com/v1
+kind: ClickHouseInstallation
+metadata: {name: private, namespace: lc-storage}
+spec:
+  defaults:
+    templates:
+      podTemplate: server
+      dataVolumeClaimTemplate: hot-data
+  configuration:
+    clusters:
+      - name: hot
+        layout: {shardsCount: {{ .Values.shards }}, replicasCount: {{ .Values.replicas }}}
+    zookeeper:
+      nodes:
+      {{- range $i := until (int .Values.instances) }}
+        - {host: keeper-{{ $i }}.keeper.lc-storage.svc, port: 9181}
+      {{- end }}
+    settings:
+      https_port: 9440
+      openSSL/server/certificateFile: /tls/public.crt
+      openSSL/server/privateKeyFile: /tls/private.key
+      openSSL/server/disableProtocols: sslv2,sslv3,tlsv1,tlsv1_1
+      max_server_memory_usage_to_ram_ratio: 0.85
+      mark_cache_size: 67108864
+    profiles:
+      default/log_queries: 0
+      default/log_query_threads: 0
+  templates:
+    podTemplates:
+      - name: server
+        metadata:
+          labels: {storage: hot}
+        spec:
+          serviceAccountName: hot-server
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 101
+            fsGroup: 101
+            seccompProfile: {type: RuntimeDefault}
+          containers:
+            - name: clickhouse
+              image: {{ .Values.storage.clickhouse }}
+              securityContext:
+                capabilities: {drop: [ALL]}
+                allowPrivilegeEscalation: false
+              resources:
+                requests: {cpu: 200m, memory: 512Mi}
+                limits: {cpu: {{ .Values.cpu | quote }}, memory: {{ .Values.memory }}}
+              volumeMounts: [{name: tls, mountPath: /tls, readOnly: true}]
+          volumes: [{name: tls, secret: {secretName: hot-server-tls}}]
+    volumeClaimTemplates:
+      - name: hot-data
+        reclaimPolicy: Retain
+        spec:
+          accessModes: [ReadWriteOnce]
+          resources: {requests: {storage: {{ .Values.size }}}}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: hot-server, namespace: lc-storage}
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: Service
+metadata: {name: private-hot, namespace: lc-storage}
+spec:
+  selector: {storage: hot}
+  ports: [{port: 9440}]
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata: {name: hot-server, namespace: lc-storage}
+spec:
+  maxUnavailable: 1
+  selector: {matchLabels: {storage: hot}}

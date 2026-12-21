@@ -6,9 +6,14 @@ permissions:
   contents: read
 jobs:
   platform:
+    strategy:
+      fail-fast: false
+      matrix:
+        component: [hot, lake]
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
+      COMPONENT: ${{ matrix.component }}
       CLUSTER: lc-r1-${{ github.run_id }}-${{ github.run_attempt }}
       REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
       PYTHONUNBUFFERED: "1"

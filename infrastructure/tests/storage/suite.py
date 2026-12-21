@@ -47,6 +47,10 @@ def objects():
 if __name__ == "__main__":
     owned()
     run("kind", "load", "docker-image", "storage:" + os.environ["REVISION"], "--name", os.environ["CLUSTER"])
+    if os.environ["COMPONENT"] == "hot":
+        import clickhouse
+        clickhouse.verify()
+        raise SystemExit(0)
     import postgres
     keys, restart_objects = objects()
     specs = postgres.setup(keys)
