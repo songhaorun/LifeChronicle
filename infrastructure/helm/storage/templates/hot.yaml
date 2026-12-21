@@ -1,3 +1,4 @@
+{{- if or (not .Values.component) (eq .Values.component "hot") }}
 apiVersion: clickhouse.altinity.com/v1
 kind: ClickHouseInstallation
 metadata: {name: private, namespace: lc-storage}
@@ -55,6 +56,7 @@ spec:
         spec:
           accessModes: [ReadWriteOnce]
           resources: {requests: {storage: {{ .Values.size }}}}
+{{- if not .Values.component }}
 ---
 apiVersion: v1
 kind: ServiceAccount
@@ -74,3 +76,5 @@ metadata: {name: hot-server, namespace: lc-storage}
 spec:
   maxUnavailable: 1
   selector: {matchLabels: {storage: hot}}
+{{- end }}
+{{- end }}

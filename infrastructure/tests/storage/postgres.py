@@ -52,8 +52,6 @@ def setup(keys):
             data.update({sa: keys[sa], "ca.crt": keys["ca.crt"]})
         secret(sa, data)
         pod(sa)
-    for db in DBS:
-        cases("lc-" + db + "-db")
     return {o["metadata"]["name"]: o["spec"] for o in manifests if o["kind"] == "Cluster"}
 
 

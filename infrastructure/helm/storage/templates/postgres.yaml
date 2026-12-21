@@ -1,3 +1,4 @@
+{{- if or (not .Values.component) (eq .Values.component "ledger") }}
 {{- range $name, $roles := dict "ledger" (list "control_api" "ingestion") "catalog" (list "writer" "reader") }}
 ---
 apiVersion: postgresql.cnpg.io/v1
@@ -82,4 +83,5 @@ spec:
           resources:
             requests: {cpu: 30m, memory: 32Mi}
             limits: {cpu: 300m, memory: 128Mi}
+{{- end }}
 {{- end }}

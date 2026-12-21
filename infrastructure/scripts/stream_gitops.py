@@ -11,10 +11,16 @@ MANAGEMENT = "lc-gitops"
 
 
 def reconcile(component):
-    sha = os.environ["REVISION"]
     name = "lc-" + component + "-platform"
     ns = STREAM if component == "kafka" else PROCESS
     objects = [o for o in render("local") if o["metadata"]["namespace"] == ns]
+    adopt(name, ns, objects, "streaming", dict(component=component, streaming=VERS))
+
+
+def adopt(name, ns, objects, chart, values):
+    sha = os.environ["REVISION"]
+    assert len({o["apiVersion"].split("/")[0] for o in objects}) == 1
+    assert all(o["metadata"]["namespace"] == ns for o in objects)
     group = "rbac.authorization.k8s.io"
     api_group = objects[0]["apiVersion"].split("/")[0]
     kinds = sorted({o["kind"] for o in objects})
@@ -36,9 +42,9 @@ def reconcile(component):
     spec = app["spec"]
     spec["project"] = name
     spec["destination"]["namespace"] = ns
-    spec["source"].update(path="infrastructure/helm/streaming",
-                          helm=dict(valueFiles=["../../environments/local/streaming.yaml"],
-                                    valuesObject=dict(component=component, streaming=VERS)))
+    spec["source"].update(path="infrastructure/helm/" + chart,
+                          helm=dict(valueFiles=[f"../../environments/local/{chart}.yaml"],
+                                    valuesObject=values))
     project = dict(apiVersion=app["apiVersion"], kind="AppProject", metadata=app["metadata"],
                    spec=dict(destinations=[spec["destination"]], sourceRepos=[spec["source"]["repoURL"]],
                              namespaceResourceWhitelist=[dict(group=api_group, kind=kind) for kind in kinds]))

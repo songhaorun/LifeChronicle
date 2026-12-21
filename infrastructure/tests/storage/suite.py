@@ -47,14 +47,35 @@ def objects():
 if __name__ == "__main__":
     owned()
     run("kind", "load", "docker-image", "storage:" + os.environ["REVISION"], "--name", os.environ["CLUSTER"])
+    from platforms import gitops
     if os.environ["COMPONENT"] == "hot":
         import clickhouse
         clickhouse.verify()
+        gitops("hot")
         raise SystemExit(0)
     import postgres
     keys, restart_objects = objects()
     specs = postgres.setup(keys)
-    postgres.pitr(keys, specs["ledger"])
-    postgres.lake(keys, specs["catalog"], restart_objects)
+    from cluster import isolation
+    isolation([("control-pool", 5432, "lc-control-api"), ("ack-pool", 5432, "lc-ingestion"),
+               ("catalog-rw", 5432, "lc-cold-query"), ("objects", 9000, "lc-lake-sink")])
     import flink_state
-    flink_state.verify(keys)
+    checks = {
+        "control": lambda: cases("lc-control-db"),
+        "ack": lambda: cases("lc-ack-db"),
+        "pitr": lambda: postgres.pitr(keys, specs["ledger"]),
+        "lake": lambda: postgres.lake(keys, specs["catalog"], restart_objects),
+        "flink": lambda: flink_state.verify(keys),
+        "gitops": lambda: gitops("ledger"),
+    }
+    failed = []
+    for name, check in checks.items():
+        print("Running", name)
+        try:
+            check()
+        except Exception as exc:
+            import traceback
+            traceback.print_exc()
+            failed.append(name)
+    if failed:
+        raise RuntimeError("storage acceptance failed: " + ", ".join(failed))

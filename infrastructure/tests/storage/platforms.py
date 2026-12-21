@@ -83,3 +83,10 @@ def restart(zone, name):
     wait_for(name, lambda: any(p["metadata"]["name"] == name and p["metadata"]["uid"] != old and
              any(c["type"] == "Ready" and c["status"] == "True" for c in p["status"].get("conditions", []))
              for p in get(zone, "pods")["items"]))
+
+
+def gitops(component):
+    from stream_gitops import adopt
+    group = {"hot": "clickhouse.altinity.com", "ledger": "postgresql.cnpg.io"}[component]
+    objects = [o for o in render("local") if o["apiVersion"].split("/")[0] == group]
+    adopt("lc-storage-" + component, NS, objects, "storage", dict(component=component, storage=LOCKS))
