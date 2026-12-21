@@ -1,0 +1,29 @@
+name: R1-04 storage
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  platform:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      CLUSTER: lc-r1-${{ github.run_id }}-${{ github.run_attempt }}
+      REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
+      PYTHONUNBUFFERED: "1"
+      PYTHONPATH: infrastructure/scripts
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ env.REVISION }}
+          persist-credentials: false
+      - name: Verify locked releases
+        run: |
+          test "$(git rev-parse HEAD)" = "$REVISION"
+          python -m pip install PyYAML==6.0.3
+          python infrastructure/scripts/foundation.py install "$RUNNER_TEMP/bin"
+          export PATH="$RUNNER_TEMP/bin:$PATH"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Compile verified source releases
+        run: python infrastructure/tests/storage/build.py
