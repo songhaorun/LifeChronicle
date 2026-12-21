@@ -7,6 +7,7 @@ CLIENTS = {
     "control-api": "control-db valkey opa-control",
     "opa-control": "",
     "flink": "kafka control-api",
+    "flink-output": "kafka",
     "hot-sink": "kafka clickhouse",
     "lake-sink": "kafka catalog objects",
     "cold-query": "catalog objects audit",

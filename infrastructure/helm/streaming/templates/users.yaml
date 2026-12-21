@@ -1,0 +1,26 @@
+{{- if ne .Values.component "flink" }}
+{{- range $name, $client := .Files.Get "clients.yaml" | fromYaml }}
+---
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaUser
+metadata:
+  name: {{ $name }}
+  namespace: lc-streaming
+  labels: {strimzi.io/cluster: events}
+spec:
+  authentication: {type: tls}
+  authorization:
+    type: simple
+    acls:
+      {{- range $verb := list "read" "write" }}
+      {{- range $topic := index $client $verb }}
+      - resource: {type: topic, name: {{ $topic }}, patternType: literal}
+        operations: [{{ title $verb }}, Describe]
+      {{- end }}
+      {{- end }}
+      {{- if $client.group }}
+      - resource: {type: group, name: {{ $client.group }}, patternType: literal}
+        operations: [Read, Describe]
+      {{- end }}
+{{- end }}
+{{- end }}

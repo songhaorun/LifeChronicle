@@ -1,0 +1,76 @@
+{{- if ne .Values.component "flink" }}
+{{- range $role := list "controller" "broker" }}
+---
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaNodePool
+metadata:
+  name: {{ $role }}
+  namespace: lc-streaming
+  labels: {strimzi.io/cluster: events}
+spec:
+  replicas: 3
+  roles: [{{ $role }}]
+  storage:
+    type: persistent-claim
+    size: {{ $.Values.volume }}
+    deleteClaim: false
+    {{- if has $.Values.environment (list "staging" "production") }}
+    class: lc-snapshot-ssd
+    {{- end }}
+  resources:
+    requests: {cpu: {{ if eq $.Values.environment "local" }}200m{{ else }}1000m{{ end }}, memory: {{ if eq $.Values.environment "local" }}640Mi{{ else }}4Gi{{ end }}}
+  jvmOptions:
+    -Xms: {{ $.Values.heap }}
+    -Xmx: {{ $.Values.heap }}
+    -XX: {ActiveProcessorCount: "2"}
+  template:
+    pod:
+      metadata:
+        labels: {lifechronicle.io/kraft: {{ $role }}}
+      {{- if has $.Values.environment (list "staging" "production") }}
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - topologyKey: kubernetes.io/hostname
+              labelSelector:
+                matchLabels: {lifechronicle.io/kraft: {{ $role }}}
+      {{- end }}
+{{- end }}
+---
+apiVersion: kafka.strimzi.io/v1
+kind: Kafka
+metadata: {name: events, namespace: lc-streaming}
+spec:
+  kafka:
+    version: {{ .Values.streaming.kafka.version | quote }}
+    image: {{ .Values.streaming.kafka.image }}
+    authorization: {type: simple}
+    metricsConfig:
+      type: strimziMetricsReporter
+      values:
+        allowList: [".*"]
+    listeners:
+      - name: secure
+        port: 9093
+        type: internal
+        tls: true
+        authentication: {type: tls}
+    config:
+      auto.create.topics.enable: false
+      allow.everyone.if.no.acl.found: false
+      default.replication.factor: 3
+      min.insync.replicas: 2
+      offsets.topic.replication.factor: 3
+      transaction.state.log.replication.factor: 3
+      transaction.state.log.min.isr: 2
+      unclean.leader.election.enable: false
+      {{- if eq .Values.environment "local" }}
+      offsets.topic.num.partitions: 3
+      transaction.state.log.num.partitions: 3
+      {{- end }}
+  entityOperator:
+    topicOperator:
+      image: {{ .Values.streaming.strimzi.image }}
+    userOperator:
+      image: {{ .Values.streaming.strimzi.image }}
+{{- end }}

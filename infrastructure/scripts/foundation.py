@@ -92,13 +92,13 @@ def converged(resources, expected):
     return len(resources) == len(expected) and actual == expected
 
 
-def sync(k, sha, attempt, expected):
+def sync(k, sha, attempt, expected, app_name="lc-root"):
     marker = uuid.uuid4().hex
     op = {"sync": {"revision": sha}, "info": [{"name": "request", "value": marker}]}
-    k("patch", "application", "lc-root", "--type=merge", "-p", json.dumps({"operation": op}))
+    k("patch", "application", app_name, "--type=merge", "-p", json.dumps({"operation": op}))
     deadline = time.monotonic() + 300
     while time.monotonic() < deadline:
-        app = json.loads(k("get", "application", "lc-root", "-o", "json"))
+        app = json.loads(k("get", "application", app_name, "-o", "json"))
         status = app.get("status", {})
         state = status.get("operationState", {})
         if state.get("operation", {}).get("info") == op["info"]:
@@ -111,9 +111,9 @@ def sync(k, sha, attempt, expected):
     else:
         raise TimeoutError(f"sync {attempt}")
     # Invalidate the manifest cache and wait for the controller to consume the request.
-    k("annotate", "application", "lc-root", "argocd.argoproj.io/refresh=hard", "--overwrite")
+    k("annotate", "application", app_name, "argocd.argoproj.io/refresh=hard", "--overwrite")
     while time.monotonic() < deadline:
-        app = json.loads(k("get", "application", "lc-root", "-o", "json"))
+        app = json.loads(k("get", "application", app_name, "-o", "json"))
         status = app["status"]
         resources = status.get("resources", [])
         if ("argocd.argoproj.io/refresh" not in app["metadata"].get("annotations", {})
@@ -121,7 +121,7 @@ def sync(k, sha, attempt, expected):
                 and status["sync"]["status"] == "Synced"
                 and status.get("health", {}).get("status") == "Healthy"
                 and converged(resources, expected)):
-            print(f"INF-C003 sync={attempt} {sha} Synced/Healthy {len(expected)}/{len(expected)}")
+            print(f"INF-C003 app={app_name} sync={attempt} {sha} Synced/Healthy {len(expected)}/{len(expected)}")
             return
         time.sleep(3)
     raise TimeoutError("refresh or drift")

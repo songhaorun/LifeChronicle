@@ -1,0 +1,26 @@
+{{- if ne .Values.component "flink" }}
+{{- range $name, $contract := .Files.Get "topics.yaml" | fromYaml }}
+---
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaTopic
+metadata:
+  name: {{ $name }}
+  namespace: lc-streaming
+  labels: {strimzi.io/cluster: events}
+  annotations:
+    lifechronicle.io/owner: {{ index $contract 2 | quote }}
+    lifechronicle.io/key-encoding: utf8-u32be-length-v1
+    lifechronicle.io/key: {{ index $contract 0 }}
+    lifechronicle.io/value: {{ index $contract 1 }}
+    lifechronicle.io/producer: {{ index $contract 2 | quote }}
+    lifechronicle.io/consumer: {{ index $contract 3 | quote }}
+spec:
+  partitions: {{ $.Values.partitions }}
+  replicas: 3
+  config:
+    min.insync.replicas: 2
+    compression.type: zstd
+    retention.ms: {{ $.Values.retentionMs | int64 }}
+    cleanup.policy: {{ if eq $name "lc.device.latest-state.v1" }}compact{{ else }}delete{{ end }}
+{{- end }}
+{{- end }}

@@ -1,0 +1,4 @@
+environment: development
+volume: 10Gi
+heap: 768m
+endpoint: https://objects.lc-storage.svc:9000

@@ -46,9 +46,36 @@ images:
   acmesolver: quay.io/jetstack/cert-manager-acmesolver:v1.20.5@sha256:ad8df9de893f0200eec00f288550ddd82b99f84aa4085b8dc0339758bb119fac
   external-secrets: ghcr.io/external-secrets/external-secrets:v2.15.0@sha256:6888f243e5f8f7592c6d7fae2a5547c9e33531441b47b53807b9093b25a00e31
 sha256:
+  kafkaClient: 1ab07317eb6633241392449d329dbdc5d9251e6ffc4926860f42dd966e88bdf9
   kind: 517ab7fc89ddeed5fa65abf71530d90648d9638ef0c4cde22c2c11f8097b8889
   kubectl: cfda68cba5848bc3b6c6135ae2f20ba2c78de20059f68789c090166d6abc3e2c
   helm: 3f43c0aa57243852dd542493a0f54f1396c0bc8ec7296bbb2c01e802010819ce
   core: 4b51a84c4af81ad02599819b07eec0fb39491014554f36ccf8e30ac41f714a5c
   cert-manager: 1cd093ea8b069bd136acfdc8d20002096e880ce0944854e78b4448cfb7aa8a15
   external-secrets: ed94d41cc67e392ea45e370345eb491b0fdc21387f1aaaefcf8e2e6c85089e1d
+streaming:
+  chart: 0.1.0
+  strimzi:
+    version: 1.4.0
+    sha256: 945a43e45448aa345fdc9046630df6a320204923df756d1bee4af7502f073c25
+    image: quay.io/strimzi/operator:1.4.0@sha256:e06a6319f408b919d357e3dda90c1d675171b984afae485c9c6688295c05e0d9
+    crds: v1
+  kafka:
+    # Strimzi validates the complete supported-version table on startup.
+    compatibility:
+      4.3.0: quay.io/strimzi/kafka:1.4.0-kafka-4.3.0@sha256:574917236cc55e47962777d3a1914b968e05601810f79b48f40ecfe2eac923a8
+      4.3.1: quay.io/strimzi/kafka:1.4.0-kafka-4.3.1@sha256:93441c9f6fd03e989490b19f3b2e1857d2155f442e89939df961a9f0dad55490
+      4.3.2: quay.io/strimzi/kafka:1.4.0-kafka-4.3.2@sha256:a6510260e8b84b20c240a6bf5c3f0c16649b1234623aa7b7b7d14a1e0b3f97c3
+    version: 4.4.0
+    image: quay.io/strimzi/kafka:1.4.0-kafka-4.4.0@sha256:701c73e93a5f3b0036b1007332eaa7a333aa164be9e623297062f9b3fda010a0
+  flinkOperator:
+    version: 1.16.1
+    sha256: 135ca76f110de70adabd516e91e1b0811410eb6357249260f4bdc34c8827badc
+    image: ghcr.io/apache/flink-kubernetes-operator:1.16.1@sha256:ccdd39d45fc4ffa97de08075302973aa2016bc2f4c9e65ad0b764a12555a4dfe
+    crds: v1beta1
+  flink:
+    version: 2.2.2
+    image: docker.io/library/flink:2.2.2-java17@sha256:36fe5bded1ee1c0c7dfa9e3083ed5fbdab1cae795072516305514831b9be4500
+  seaweed:
+    version: "4.58"
+    image: docker.io/chrislusf/seaweedfs:4.58@sha256:f26673b1a6c7545d8b68f70513ebe07b71d2c5d1173357039e5b679bcb5ea168

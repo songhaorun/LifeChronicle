@@ -156,9 +156,25 @@ CI 用 SAN 变更触发重签再恢复，核对密钥变化、计划续签时间
 `allow` 或 `deny`。后者必须有原生授权拒绝证据。连接失败、缺少凭据、超时或其他异常
 必须返回非零。禁止在输出中携带敏感原值。适配器与原生审计证据须共同评审。
 
-- [ ] R1-03 验证 Kafka 登记 Topic、消费者组、生产/消费隔离和越权建 Topic。
+- [x] R1-03 [原生 ACL 28 例](https://github.com/songhaorun/LifeChronicle/actions/runs/50758327005/job/156631225389)验证 Kafka 登记 Topic、消费者组、生产/消费隔离和越权建 Topic。
 - [ ] R1-04 验证两类 PostgreSQL 数据库、ClickHouse、Catalog 表、对象前缀及列表/删除限制。
 - [ ] R1-05 验证 OPA 和 Valkey ACL。阶段 2 验证控制接口身份授权。
 - [ ] R1-06/07 扫描实际观测后端并重跑全部真实网络路径和恢复检查。
 - [ ] E10-01 冻结派生输入、队列和快照协议，验证写入、读取、管理端点物理隔离。
   在此之前不得开放 Public。R1-02 保持未完成，依赖先后冲突由维护者评审。
+
+## R1-03 事件与流处理平台
+
+见[组件、Topic、权限、状态恢复与回滚说明](STREAMING.md)和
+[独立工作流](../.github/workflows/r1-03.yml)。Cloud 在现有检查外执行以下命令，
+首次检查会下载并校验上游 Chart 到 .tools/streaming。
+
+```bash
+python infrastructure/scripts/streaming.py check
+python infrastructure/tests/streaming/contracts.py
+python infrastructure/tests/streaming/test_probes.py
+```
+
+lc-flink-output 是 lc-processing 中独立的派生输出身份，允许 DNS、OTel 和登记 Kafka
+派生通道写入。原 lc-flink 的生产拒绝用例保留。原生 Kafka 适配器在拒绝时还必须向
+stderr 写出固定证据行 `deny:TopicAuthorizationException` 或 `deny:GroupAuthorizationException`。

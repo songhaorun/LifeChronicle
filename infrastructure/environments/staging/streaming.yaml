@@ -1,0 +1,6 @@
+environment: staging
+volume: 100Gi
+heap: 2048m
+partitions: 12
+retentionMs: 2592000000
+endpoint: https://objects.lc-storage.svc:9000

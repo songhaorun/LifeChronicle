@@ -1,0 +1,14 @@
+# R1-06 discovery contract. No ingress or dashboard exposure in R1-03.
+kafka:
+  broker: {selector: {lifechronicle.io/kraft: broker}, port: 9404, path: /metrics}
+  availability: [Kafka.status.conditions, KafkaTopic.status.conditions, UnderReplicatedPartitions, OfflinePartitionsCount]
+  replication: [InSyncReplicasCount, UnderMinIsrPartitionCount, IsrShrinksPerSec]
+  disk: [kubelet_volume_stats_available_bytes, kubelet_volume_stats_used_bytes]
+  lag: [Admin.listConsumerGroupOffsets, Admin.listOffsets, records-lag-max]
+  producer: [record-error-total, record-retry-total, request-latency-max]
+flink:
+  service: proof-rest.lc-processing.svc
+  checkpoints: /jobs/:jobid/checkpoints
+  restarts: /jobs/:jobid/metrics
+  vertices: /jobs/:jobid/vertices/:vertexid/subtasks/metrics
+  collect: [numberOfFailedCheckpoints, lastCheckpointDuration, lastCheckpointSize, fullRestarts, backPressuredTimeMsPerSecond, currentInputWatermark, numLateRecordsDropped]

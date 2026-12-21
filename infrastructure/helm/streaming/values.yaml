@@ -1,0 +1,7 @@
+environment: local
+partitions: 3
+retentionMs: 604800000
+volume: 2Gi
+heap: 384m
+endpoint: https://state.lc-processing.svc:8443
+component: all
