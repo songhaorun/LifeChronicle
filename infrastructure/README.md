@@ -178,3 +178,8 @@ python infrastructure/tests/streaming/test_probes.py
 lc-flink-output 是 lc-processing 中独立的派生输出身份，允许 DNS、OTel 和登记 Kafka
 派生通道写入。原 lc-flink 的生产拒绝用例保留。原生 Kafka 适配器在拒绝时还必须向
 stderr 写出固定证据行 `deny:TopicAuthorizationException` 或 `deny:GroupAuthorizationException`。
+
+## R1-04 控制库、热库与数据湖
+
+[部署、身份矩阵、验证与回滚](STORAGE.md) · [集群工作流](../.github/workflows/r1-04.yml)。
+存储测试使用专属集群和合成数据。R1-03 独立 SeaweedFS 恢复测试保留。
