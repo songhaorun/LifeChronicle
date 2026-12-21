@@ -150,14 +150,15 @@ CI 用 SAN 变更触发重签再恢复，核对密钥变化、计划续签时间
 存在模式识别局限，不能证明历史提交、未来日志后端或外部系统安全。
 
 执行 `python infrastructure/tests/acl.py --list` 查看原生用例。
-接入后执行 `python infrastructure/tests/acl.py --stage R1-04 --adapter /path/to/native-probe`。
+专属集群使用 `python infrastructure/tests/acl.py --stage R1-04 --adapter infrastructure/tests/storage/adapter.py`，
+按 Job 部署的服务加 `--endpoint` 分批执行。
 适配器从 stdin 读单个 JSON 对象，字段为 stage、account、endpoint、operation。
 在隔离集群内按实际工作负载身份用合成数据请求真实服务，退出码 0 且 stdout 仅输出
 `allow` 或 `deny`。后者必须有原生授权拒绝证据。连接失败、缺少凭据、超时或其他异常
 必须返回非零。禁止在输出中携带敏感原值。适配器与原生审计证据须共同评审。
 
 - [x] R1-03 [原生 ACL 28 例](https://github.com/songhaorun/LifeChronicle/actions/runs/50758327005/job/156631225389)验证 Kafka 登记 Topic、消费者组、生产/消费隔离和越权建 Topic。
-- [ ] R1-04 验证两类 PostgreSQL 数据库、ClickHouse、Catalog 表、对象前缀及列表/删除限制。
+- [x] R1-04 [存储原生 ACL 40 例](https://github.com/songhaorun/LifeChronicle/actions/runs/50771697589)覆盖两类 PostgreSQL 数据库、ClickHouse、Catalog 表、对象前缀及列表/删除限制。
 - [ ] R1-05 验证 OPA 和 Valkey ACL。阶段 2 验证控制接口身份授权。
 - [ ] R1-06/07 扫描实际观测后端并重跑全部真实网络路径和恢复检查。
 - [ ] E10-01 冻结派生输入、队列和快照协议，验证写入、读取、管理端点物理隔离。

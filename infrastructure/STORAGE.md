@@ -1,4 +1,4 @@
-# R1-04 存储实施记录（验收中）
+# R1-04 存储实施记录
 
 ## 选型与供应链边界
 
@@ -86,23 +86,25 @@ silver、gold、temporal-export 和 backup 暂不授予业务访问。所有桶�
 版本化可保留同名写入的旧版本，不能代替防覆盖条件或合规保留锁。
 永久归档必须使用唯一对象键、固定版本及哈希核对，禁止把覆盖同名对象当作纠正事实。
 恢复先冻结写入和生命周期变更，固定 Catalog 恢复时间、表指针及引用文件的版本清单，
-按快照读取并校验后再切换。演练复用未损坏的版本化对象，不模拟整桶丢失。
+按快照读取并校验后再切换。演练在写入静止时把版本和 SHA-256 清单及文件副本保存到 backup/catalog/，
+在 backup/restore/ 还原并逐件核对。随后用恢复库的指针从 Bronze 回读历史快照。
+桶在同一实例，不模拟整个站点丢失。
 
 ## 运维和回滚
 
 - [四环境配置](environments/) 的 local 和 development 单实例，staging 与 production
-  使用三实例 PG、三个 Keeper 和两分片双副本热库。生产需调度到独立节点、加密存储类
+  使用三实例 PG、三个 Keeper 和两分片双副本热库。热库强制跨节点调度，双分片双副本需四个节点。生产需加密存储类
   和多故障域。资源值是起点，按实际吞吐、WAL 增量、保留天数、压缩率和合并余量复核。
 - [迁移目录](tests/storage/migrations/) 仅在空库的显式部署步骤执行。先 expand，
   后按主键分段回填和核对，最后单独评审 contract。002 演练填充 generation 并在非空校验后收紧约束。
   审计触发器仅记录时间、会话角色、操作和关系名。不得在应用启动时执行迁移或重跑建库语句。
-- 每天 02:00 调度基础备份，WAL 持续归档。季度演练前检查最近备份和归档延迟。
+- 单实例演练使用即时检查点，多副本保留平滑检查点。每天 02:00 调度基础备份，WAL 持续归档。季度演练前检查最近备份和归档延迟。
   使用新的恢复 Namespace，严禁复用源 PVC。按恢复点核对源库和目标库后再决定切流。
   监测 pg_stat_archiver、复制延迟、池等待、磁盘余量、备份年龄及失败次数。
 - ClickHouse 按月分区，业务键为 stream、day、event，revision 决定最新版本，
   热数据 TTL 为 30 天。监测 system.merges、system.replicas、system.replication_queue、
   system.disks、system.events 和 system.errors。使用独立的延迟直方图，不采集查询正文。
-  重建输入是固定 snapshot ID、文件和 offset 范围，写入新热表，核对后切读指针。
+  [重建输入](tests/storage/rebuild.py)固定 snapshot ID、文件和 offset 范围，写入新热表，核对后切读指针。
   实际业务回放留给后续阶段，禁止接入 Public Snapshot。
 - 监测桶版本增长、未完成分片、PVC 水位、元数据提交失败和文件校验失败。
   回滚先暂停写入和归档消费者，保存还原点及 Flink Savepoint，恢复兼容版本的
