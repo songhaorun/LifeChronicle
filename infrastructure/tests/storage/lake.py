@@ -131,3 +131,14 @@ def probe(conn, conf, sa, op):
             raise ValueError("operation")
         check(catalog.load_table(TABLE))
     return "allow"
+
+
+def inspect_pointer(location):
+    """Re-open the recovered pointer without any query against the live database."""
+    from pyiceberg.table import StaticTable
+    table = StaticTable.from_metadata(location, properties={
+        "py-io-impl": "lake.TrustedIO", "s3.access-key-id": "lc-cold-query"})
+    ids = check(table)
+    return [dict(snapshot=sid, offset=i, partition=0, topic=TOPIC, records=i,
+                 files=len(list(table.scan(snapshot_id=sid).plan_files())))
+            for i, sid in enumerate(ids, 1)]

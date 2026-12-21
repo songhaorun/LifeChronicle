@@ -1,5 +1,7 @@
 """Run operator-managed physical backup and recovery into a fresh namespace."""
 import base64
+import json
+import re
 from copy import deepcopy
 import time
 
@@ -137,7 +139,16 @@ def lake(keys, spec, restart_objects):
     restart_objects()
     assert invoke(reader, *cmd, reader, "lc-catalog", "tables-read") == "allow"
     zone = restore(keys, name, spec, target)
-    assert sql(pointer, name, zone, name) == saved
+    restored = sql(pointer, name, zone, name)
+    assert restored == saved
+    assert re.fullmatch(r"s3://bronze/warehouse/events/metadata/[a-f0-9-]+\.metadata\.json", restored)
+    evidence = json.loads(invoke(reader, "python", "-c",
+        "import sys,json,lake; print(json.dumps(lake.inspect_pointer(sys.argv[1])))", restored))
+    assert len(evidence) == 2 and all(type(item["snapshot"]) is int for item in evidence)
+    for item in evidence:
+        print("INF-C013", item["topic"], item["partition"], item["offset"],
+              "snapshot", item["snapshot"], "files", item["files"], "records", item["records"])
     assert sql("SELECT to_regclass('public.after_target') IS NULL", name, zone, name) == "t"
+    assert sql("SELECT to_regclass('public.after_target') IS NOT NULL", name, name=name) == "t"
     assert sql(pointer, name, name=name) == saved
     print("INF-C013 catalog pointer, historical snapshots, source offsets and Parquet hashes verified")
