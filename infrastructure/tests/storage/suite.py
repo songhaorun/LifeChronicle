@@ -10,7 +10,8 @@ def objects():
     users = ["lc-ingestion", "lc-lake-sink", "lc-cold-query"]
     server = "lc-objects"
     keys = cert("objects.lc-storage.svc")
-    keys.update({name: credential() for name in [*users, "platform", "archive", "restore", "state"]})
+    keys.update({name: credential() for name in [*users, "platform", "archive-ledger", "archive-catalog",
+                                               "restore-ledger", "restore-catalog", "state"]})
     keys.update(user="platform", kms="local:" + base64.b64encode(secrets.token_bytes(32)).decode())
     secret(server, keys)
     apply(resource("PersistentVolumeClaim", server, spec=dict(accessModes=["ReadWriteOnce"],

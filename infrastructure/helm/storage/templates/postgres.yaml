@@ -44,12 +44,12 @@ spec:
       owner: {{ $name }}_owner
   backup:
     barmanObjectStore:
-      destinationPath: s3://backup/postgres/
+      destinationPath: s3://backup-{{ $name }}/postgres/
       endpointURL: https://objects.lc-storage.svc:9000
-      endpointCA: {name: archive, key: ca.crt}
+      endpointCA: {name: archive-{{ $name }}, key: ca.crt}
       s3Credentials:
-        accessKeyId: {name: archive, key: id}
-        secretAccessKey: {name: archive, key: key}
+        accessKeyId: {name: archive-{{ $name }}, key: id}
+        secretAccessKey: {name: archive-{{ $name }}, key: key}
       wal: {compression: gzip}
       data: {compression: gzip}
 ---

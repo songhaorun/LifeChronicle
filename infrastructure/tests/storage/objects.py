@@ -12,15 +12,17 @@ SERIES = "series/raw/probe"
 LAKE = "warehouse/events/probe"
 OTHER = "restricted/probe"
 DATA = b"synthetic-v1"
-BUCKETS = ("bronze", "silver", "gold", "flink-state", "temporal-export", "backup")
+BUCKETS = ("bronze", "silver", "gold", "flink-state", "temporal-export", "backup", "backup-ledger", "backup-catalog")
 RULES = {
     "lc-ingestion": ("bronze/series/raw/", ["PutObject"]),
     "lc-lake-sink": ("bronze/warehouse/events/", ["PutObject", "GetObject"]),
     "lc-cold-query": ("bronze/warehouse/events/", ["GetObject"]),
     "state": ("flink-state/proof/", ["GetObject", "PutObject", "DeleteObject", "AbortMultipartUpload"]),
-    "archive": ("backup/postgres/", ["GetObject", "PutObject", "AbortMultipartUpload"]),
-    "restore": ("backup/postgres/", ["GetObject"]),
 }
+for database in ("ledger", "catalog"):
+    prefix = f"backup-{database}/postgres/"
+    RULES["archive-" + database] = (prefix, ["GetObject", "PutObject", "AbortMultipartUpload"])
+    RULES["restore-" + database] = (prefix, ["GetObject"])
 
 
 def key(name):
@@ -38,16 +40,15 @@ def policy(name):
     path, actions = RULES[name]
     arn = "arn:aws:s3:::"
     rules = [dict(Effect="Allow", Action=["s3:" + a for a in actions], Resource=[arn + path + "*"])]
-    if name in ("archive", "restore", "state"):
-        bucket, prefix = path.split("/", 1)
-        rules.extend([dict(Effect="Allow", Action=["s3:ListBucket"], Resource=[arn + bucket],
-                           Condition={"StringLike": {"s3:prefix": [prefix + "*"]}}),
+    if name == "state" or name.startswith(("archive-", "restore-")):
+        bucket = path.split("/", 1)[0]
+        rules.extend([dict(Effect="Allow", Action=["s3:ListBucket"], Resource=[arn + bucket]),
                       dict(Effect="Allow", Action=["s3:GetBucketLocation"], Resource=[arn + bucket])])
     return {"Version": "2012-10-17", "Statement": rules}
 
 
 def bootstrap():
-    print("Preparing six versioned buckets", flush=True)
+    print("Preparing eight versioned buckets", flush=True)
     s = client("platform")
     for b in BUCKETS:
         s.create_bucket(Bucket=b)

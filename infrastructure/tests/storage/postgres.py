@@ -26,7 +26,8 @@ def ready(name, zone=NS):
 
 def setup(keys):
     install("cnpg")
-    storage_keys(keys, NS, "archive")
+    for group in ("ledger", "catalog"):
+        storage_keys(keys, NS, "archive-" + group)
     passwords = {role: credential() for role in ROLES.values()}
     for role, value in passwords.items():
         apply(resource("Secret", role.replace("_", "-") + "-login", type="kubernetes.io/basic-auth",
@@ -79,11 +80,11 @@ def restore(keys, name, spec, target):
     apply(resource("NetworkPolicy", "default-deny", zone, "networking.k8s.io/v1",
                    spec=dict(podSelector={}, policyTypes=["Ingress", "Egress"])))
     network(zone, name)
-    storage_keys(keys, zone, "restore")
+    storage_keys(keys, zone, "restore-" + name)
     store = deepcopy(spec["backup"]["barmanObjectStore"])
-    store["endpointCA"]["name"] = "restore"
+    store["endpointCA"]["name"] = "restore-" + name
     for field in store["s3Credentials"].values():
-        field["name"] = "restore"
+        field["name"] = "restore-" + name
     config = {field: spec[field] for field in ("imageName", "storage", "instances", "resources", "postgresql")}
     config["externalClusters"] = [dict(name=name + "-source", barmanObjectStore=dict(store, serverName=name))]
     config["bootstrap"] = dict(recovery=dict(source=name + "-source", recoveryTarget=dict(targetTime=target)))
