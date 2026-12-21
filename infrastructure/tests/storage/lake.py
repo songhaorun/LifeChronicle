@@ -102,7 +102,9 @@ def check(table):
             with table.io.new_input(path).open() as stream:
                 sample = pq.read_table(BytesIO(stream.read()))
             assert sample.num_rows == 1 and sample.column_names == SCHEMA.names
-            assert sample.cast(SCHEMA).schema == SCHEMA
+            assert sample.schema.equals(SCHEMA)
+            assert all(field.metadata[b"PARQUET:field_id"] == str(i).encode()
+                       for i, field in enumerate(sample.schema, 1))
             rows.extend(sample.to_pylist())
         assert sorted(rows, key=lambda r: r["offset"]) == expected
     return [s.snapshot_id for s in snapshots]
@@ -138,7 +140,11 @@ def inspect_pointer(location):
     from pyiceberg.table import StaticTable
     table = StaticTable.from_metadata(location, properties={
         "py-io-impl": "lake.TrustedIO", "s3.access-key-id": "lc-cold-query"})
-    ids = check(table)
-    return [dict(snapshot=sid, offset=i, partition=0, topic=TOPIC, records=i,
-                 files=len(list(table.scan(snapshot_id=sid).plan_files())))
-            for i, sid in enumerate(ids, 1)]
+    from rebuild import RebuildInput
+    evidence = []
+    for i, sid in enumerate(check(table), 1):
+        files = tuple(task.file.file_path for task in table.scan(snapshot_id=sid).plan_files())
+        plan = RebuildInput(sid, files, TOPIC, 0, 1, i)
+        evidence.append(dict(snapshot=plan.snapshot_id, offset=plan.last_offset, partition=plan.partition,
+                             topic=plan.topic, records=i, files=len(plan.files)))
+    return evidence

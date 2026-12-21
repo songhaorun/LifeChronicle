@@ -32,6 +32,13 @@ spec:
         metadata:
           labels: {storage: hot}
         spec:
+          {{- if gt (int .Values.replicas) 1 }}
+          affinity:
+            podAntiAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                - topologyKey: kubernetes.io/hostname
+                  labelSelector: {matchLabels: {storage: hot}}
+          {{- end }}
           serviceAccountName: hot-server
           automountServiceAccountToken: false
           securityContext:

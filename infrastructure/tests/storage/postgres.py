@@ -133,6 +133,13 @@ def lake(keys, spec, restart_objects):
     saved = sql(pointer, name, name=name)
     assert saved.startswith("s3://bronze/warehouse/events/metadata/")
     target = sql("SELECT clock_timestamp()", name=name)
+
+    def inventory(action, location):
+        return int(invoke("lc-objects", "python", "-c",
+            "import sys,objects; objects.URL='https://localhost:9000'; "
+            "print(objects.recovery_point(*sys.argv[1:]))", action, target, location))
+
+    count = inventory("backup", saved)
     sql("CREATE TABLE after_target(id int)", name, name=name)
     archive(name)
     restart(NS, "catalog-1")
@@ -141,6 +148,8 @@ def lake(keys, spec, restart_objects):
     zone = restore(keys, name, spec, target)
     restored = sql(pointer, name, zone, name)
     assert restored == saved
+    assert inventory("restore", restored) == count
+    print("INF-C013", count, "versioned objects copied, restored and hashed", target)
     assert re.fullmatch(r"s3://bronze/warehouse/events/metadata/[a-f0-9-]+\.metadata\.json", restored)
     evidence = json.loads(invoke(reader, "python", "-c",
         "import sys,json,lake; print(json.dumps(lake.inspect_pointer(sys.argv[1])))", restored))

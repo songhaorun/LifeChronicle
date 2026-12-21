@@ -59,7 +59,11 @@ def bootstrap():
             dict(ID="scratch", Status="Enabled", Filter={"Prefix": "_scratch/"},
                  Expiration={"Days": 7})]})
         assert s.get_bucket_versioning(Bucket=b)["Status"] == "Enabled"
-        assert s.get_bucket_lifecycle_configuration(Bucket=b)["Rules"][0]["Status"] == "Enabled"
+        rule, = s.get_bucket_lifecycle_configuration(Bucket=b)["Rules"]
+        assert rule["Status"] == "Enabled" and rule["Filter"]["Prefix"] == "_scratch/"
+        assert rule["Expiration"]["Days"] == 7
+        encryption, = s.get_bucket_encryption(Bucket=b)["ServerSideEncryptionConfiguration"]["Rules"]
+        assert encryption["ApplyServerSideEncryptionByDefault"]["SSEAlgorithm"] == "AES256"
     for b, path in [("bronze", SERIES), ("bronze", LAKE), ("bronze", OTHER), ("silver", LAKE)]:
         s.put_object(Bucket=b, Key=path, Body=DATA)
         verify(s, path, b)
@@ -108,3 +112,49 @@ def probe(user, op):
                                 Key=target, Body=DATA)
         assert response["VersionId"] and response["ServerSideEncryption"] == "AES256"
         return response["VersionId"]
+
+
+def recovery_point(action, target, pointer):
+    """Offline platform maintenance, while the synthetic writer is quiescent."""
+    from hashlib import sha256
+    s = client("platform")
+    prefix = "warehouse/events/"
+    manifest_key = "catalog/point.json"
+
+    def read(bucket, path, version=None):
+        params = {"VersionId": version} if version else {}
+        response = s.get_object(Bucket=bucket, Key=path, **params)
+        assert response["ServerSideEncryption"] == "AES256"
+        return response["Body"].read(), response["VersionId"]
+
+    def create(path, data):
+        result = s.put_object(Bucket="backup", Key=path, Body=data, IfNoneMatch="*")
+        assert result["VersionId"] and result["ServerSideEncryption"] == "AES256"
+        return result["VersionId"]
+
+    if action == "backup":
+        entries = {}
+        pages = s.get_paginator("list_objects_v2").paginate(Bucket="bronze", Prefix=prefix)
+        for page in pages:
+            for item in page.get("Contents", []):
+                path = item["Key"]
+                data, version = read("bronze", path)
+                entries[path] = dict(version=version, copy=create("catalog/files/" + path, data),
+                                     digest=sha256(data).hexdigest())
+        assert pointer.removeprefix("s3://bronze/") in entries
+        assert sum(p.endswith(".parquet") for p in entries) == 2
+        create(manifest_key, json.dumps(dict(target=target, pointer=pointer, entries=entries)).encode())
+    elif action == "restore":
+        manifest = json.loads(read("backup", manifest_key)[0])
+        assert manifest["target"] == target and manifest["pointer"] == pointer
+        entries = manifest["entries"]
+        for path, info in entries.items():
+            assert path.startswith(prefix)
+            data, _ = read("backup", "catalog/files/" + path, info["copy"])
+            assert sha256(data).hexdigest() == info["digest"]
+            dest = "restore/" + path
+            version = create(dest, data)
+            assert read("backup", dest, version)[0] == read("bronze", path, info["version"])[0]
+    else:
+        raise ValueError("operation")
+    return len(entries)

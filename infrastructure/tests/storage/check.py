@@ -28,9 +28,30 @@ for env in ("local", "development", "staging", "production"):
         assert spec["backup"]["barmanObjectStore"]["endpointCA"]
     assert len([o for o in docs if o["kind"] == "ScheduledBackup"]) == 2
     assert len([o for o in docs if o["kind"] == "Pooler"]) == 2
+    hot, = [o["spec"] for o in docs if o["kind"] == "ClickHouseInstallation"]
+    topology = hot["configuration"]["clusters"][0]["layout"]
+    ha = env in ("production", "staging")
+    assert topology == dict(shardsCount=2 if ha else 1, replicasCount=2 if ha else 1)
+    assert len(hot["configuration"]["zookeeper"]["nodes"]) == (3 if ha else 1)
+    assert ("affinity" in hot["templates"]["podTemplates"][0]["spec"]) == ha
+    for group, spec in clusters.items():
+        backup = spec["backup"]["barmanObjectStore"]
+        assert backup["destinationPath"] == f"s3://backup-{group}/postgres/"
+        assert backup["data"]["immediateCheckpoint"] == (not ha)
+        assert backup["s3Credentials"]["secretAccessKey"]["name"] == "archive-" + group
     print(env, "storage profile OK")
 
 objects = [o for o in render("local", objectImage="storage:" + "1" * 40)
            if o["metadata"]["name"] == "lc-objects" and o["kind"] == "StatefulSet"]
 assert len(objects) == 1
 assert set(objects[0]["spec"]["persistentVolumeClaimRetentionPolicy"].values()) == {"Retain"}
+
+from rebuild import RebuildInput
+path = "s3://bronze/warehouse/events/data/part-1.parquet"
+RebuildInput(1, (path,), "lc.raw.events.v1", 0, 1, 1)
+for files in ((), (path, path), (path.replace("bronze", "silver"),)):
+    try:
+        RebuildInput(1, files, "lc.raw.events.v1", 0, 1, 1)
+    except ValueError:
+        continue
+    raise AssertionError("invalid hot rebuild input accepted")

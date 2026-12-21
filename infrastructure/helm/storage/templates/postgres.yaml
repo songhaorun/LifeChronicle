@@ -51,7 +51,7 @@ spec:
         accessKeyId: {name: archive-{{ $name }}, key: id}
         secretAccessKey: {name: archive-{{ $name }}, key: key}
       wal: {compression: gzip}
-      data: {compression: gzip}
+      data: {compression: gzip, immediateCheckpoint: {{ eq (int $.Values.instances) 1 }}}
 ---
 apiVersion: postgresql.cnpg.io/v1
 kind: ScheduledBackup
