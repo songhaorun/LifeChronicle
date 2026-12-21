@@ -1,13 +1,13 @@
 """Two real append transactions, snapshot lineage and independent Parquet reads."""
 from hashlib import sha256
 from io import BytesIO
-
+from urllib.parse import urlsplit
 
 import pyarrow as pa
 import pyarrow.parquet as pq
 from pyarrow.fs import S3FileSystem
 from pyiceberg.catalog.sql import SqlCatalog
-from pyiceberg.io.pyarrow import PyArrowFileIO
+from pyiceberg.io.pyarrow import PyArrowFile, PyArrowFileIO
 from sqlalchemy import URL
 import objects
 
@@ -17,7 +17,54 @@ SCHEMA = pa.schema([("topic", pa.string()), ("partition", pa.int32()), ("offset"
                     ("raw", pa.binary()), ("digest", pa.string())])
 
 
+class CreateOnly(BytesIO):
+    """Bounded synthetic writes only. Never HEAD a missing key or replace a version."""
+    def __init__(self, client, location):
+        super().__init__()
+        self.client = client
+        self.target = urlsplit(location)
+        if (self.target.scheme != "s3" or self.target.netloc != "bronze" or
+                not self.target.path.startswith("/warehouse/events/")):
+            raise ValueError("unregistered output")
+
+    def __del__(self):
+        # Never publish partially written files from garbage collection.
+        super().close()
+
+    def close(self):
+        if self.closed:
+            return
+        try:
+            if self.getbuffer().nbytes > 8 * 1024 * 1024:
+                raise ValueError("synthetic file exceeds limit")
+            result = self.client.put_object(Bucket=self.target.netloc, Key=self.target.path[1:],
+                                            Body=self.getvalue(), IfNoneMatch="*")
+            assert result["VersionId"] and result["ServerSideEncryption"] == "AES256"
+        finally:
+            super().close()
+
+    def __exit__(self, exc_type, exc, tb):
+        if exc_type:
+            super().close()
+        else:
+            self.close()
+
+
+class NewFile(PyArrowFile):
+    def __init__(self, client, **kwargs):
+        super().__init__(**kwargs)
+        self.client = client
+
+    def create(self, overwrite=False):
+        return CreateOnly(self.client, self.location)
+
+
 class TrustedIO(PyArrowFileIO):
+    def new_output(self, location):
+        scheme, bucket, path = self.parse_location(location, self.properties)
+        return NewFile(objects.client(self.properties["s3.access-key-id"]),
+                       fs=self.fs_by_scheme(scheme, bucket), location=location, path=path)
+
     def _initialize_s3_fs(self, netloc):
         user = self.properties["s3.access-key-id"]
         return S3FileSystem(access_key=user, secret_key=objects.key(user), region="us-east-1",
