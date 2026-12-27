@@ -141,8 +141,11 @@ def run():
             return False
     wait_for("first task", waiting)
     k("-n", NS, "scale", "deployment/workflow-probe", "--replicas=0")
-    wait_for("worker offline", lambda: not get(NS, "deployment", "workflow-probe").get("status", {}).get("replicas"))
+    # Deployment status excludes terminating Pods, which may still be polling.
+    wait_for("worker offline", lambda: not get(
+        NS, "pods", "-l", "component=workflow-probe,role=worker")["items"])
     probe("resume")
+    probe("offline")
     restart(NS, "workflows-1")
     for obj in deployments:
         name = obj["metadata"]["name"]

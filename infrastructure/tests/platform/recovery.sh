@@ -39,6 +39,7 @@ kill -TERM "$worker"
 wait "$worker"
 worker=
 lc-probe resume fixture
+lc-probe offline fixture
 kill -TERM "$server"
 wait "$server" || true
 server=

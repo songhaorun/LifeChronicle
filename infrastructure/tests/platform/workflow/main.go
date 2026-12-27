@@ -104,6 +104,25 @@ func run() error {
 			}
 		}
 		return errors.New("first task pending")
+	case "offline":
+		signaled := false
+		it := c.GetWorkflowHistory(ctx, id, "", false, enum.HISTORY_EVENT_FILTER_TYPE_ALL_EVENT)
+		for it.HasNext() {
+			event, err := it.Next()
+			if err != nil {
+				return err
+			}
+			switch event.GetEventType() {
+			case enum.EVENT_TYPE_WORKFLOW_EXECUTION_SIGNALED:
+				signaled = event.GetWorkflowExecutionSignaledEventAttributes().GetSignalName() == "resume"
+			case enum.EVENT_TYPE_ACTIVITY_TASK_SCHEDULED:
+				return errors.New("worker continued during offline interval")
+			}
+		}
+		if !signaled {
+			return errors.New("offline signal not persisted")
+		}
+		return nil
 	case "resume":
 		return c.SignalWorkflow(ctx, id, "", "resume", true)
 	case "cancel":
