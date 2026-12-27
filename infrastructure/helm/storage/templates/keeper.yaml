@@ -1,0 +1,77 @@
+{{- if or (not .Values.component) (eq .Values.component "bootstrap") }}
+apiVersion: v1
+kind: Service
+metadata: {name: keeper, namespace: lc-storage}
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector: {storage: keeper}
+  ports:
+    - {name: client, port: 9181}
+    - {name: raft, port: 9234}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: keeper, namespace: lc-storage}
+data:
+  keeper.xml: |
+    <clickhouse>
+      <logger><level>warning</level><console>true</console></logger>
+      <listen_host>0.0.0.0</listen_host>
+      <keeper_server>
+        <tcp_port>9181</tcp_port>
+        <server_id from_env="SERVER_ID"/>
+        <log_storage_path>/disk/log</log_storage_path>
+        <snapshot_storage_path>/disk/snapshot</snapshot_storage_path>
+        <raft_configuration>
+        {{- range $i := until (int .Values.instances) }}
+          <server><id>{{ add1 $i }}</id><hostname>keeper-{{ $i }}.keeper.lc-storage.svc</hostname><port>9234</port></server>
+        {{- end }}
+        </raft_configuration>
+      </keeper_server>
+    </clickhouse>
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: {name: keeper, namespace: lc-storage}
+spec:
+  serviceName: keeper
+  replicas: {{ .Values.instances }}
+  podManagementPolicy: Parallel
+  selector: {matchLabels: {storage: keeper}}
+  template:
+    metadata: {labels: {storage: keeper}}
+    spec:
+      serviceAccountName: hot-server
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+        fsGroup: 101
+        seccompProfile: {type: RuntimeDefault}
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - topologyKey: kubernetes.io/hostname
+              labelSelector: {matchLabels: {storage: keeper}}
+      containers:
+        - name: keeper
+          image: {{ .Values.storage.clickhouse }}
+          command: [/bin/bash, -ec, 'export SERVER_ID=$((1+${HOSTNAME##*-})); exec clickhouse keeper --config-file=/conf/keeper.xml']
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: conf, mountPath: /conf}
+            - {name: disk, mountPath: /disk}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {cpu: "1", memory: 512Mi}
+          readinessProbe: {tcpSocket: {port: 9181}}
+      volumes: [{name: conf, configMap: {name: keeper}}]
+  volumeClaimTemplates:
+    - metadata: {name: disk}
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: {requests: {storage: 2Gi}}
+{{- end }}

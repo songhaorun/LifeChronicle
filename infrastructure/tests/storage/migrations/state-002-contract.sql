@@ -1,0 +1,4 @@
+BEGIN;
+SET LOCAL ROLE :"owner";
+ALTER TABLE state.markers ALTER COLUMN generation SET NOT NULL;
+COMMIT;

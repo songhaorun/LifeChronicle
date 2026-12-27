@@ -1,0 +1,6 @@
+instances: 1
+size: 16Gi
+replicas: 1
+shards: 1
+cpu: "1"
+memory: 2Gi

@@ -1,0 +1,4 @@
+pyiceberg[sql-postgres,pyarrow]==0.12.0
+psycopg[binary]
+boto3
+clickhouse-connect

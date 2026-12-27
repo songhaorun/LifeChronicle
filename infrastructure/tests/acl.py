@@ -47,12 +47,15 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--list", action="store_true")
     parser.add_argument("--adapter", type=Path)
+    parser.add_argument("--endpoint", choices=sorted(BOUNDARIES))
     parser.add_argument("--stage", choices=sorted({stage for stage, _ in BOUNDARIES.values()}))
     args = parser.parse_args()
     if not args.list and not args.adapter:
         parser.error("native adapter required")
     failures = []
     for stage, sa, peer, operation, expected in cases():
+        if args.endpoint and args.endpoint != peer:
+            continue
         if args.stage and args.stage != stage:
             continue
         request = dict(stage=stage, account=sa, endpoint=peer, operation=operation)
@@ -67,6 +70,10 @@ if __name__ == "__main__":
             failures.append(request)
             continue
         evidence = ""
+        if stage == "R1-04" and expected == "deny":
+            evidence = {"lc-objects": "AccessDenied", "lc-clickhouse": "ACCESS_DENIED_497"}.get(peer, "42501")
+            if "deny:" + evidence not in result.stderr.splitlines():
+                raise SystemExit("missing native storage denial evidence")
         if stage == "R1-03" and expected == "deny":
             evidence = ("GroupAuthorizationException" if operation == "other-consumer-group"
                         else "TopicAuthorizationException")
