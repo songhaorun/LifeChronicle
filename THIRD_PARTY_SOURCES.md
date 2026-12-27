@@ -194,3 +194,9 @@ CANDIDATE，Owner @songhaorun。精确版本、Chart 源包 SHA-256 和 OCI 索�
 - [CloudNativePG](https://github.com/cloudnative-pg/cloudnative-pg) Apache-2.0，[PostgreSQL](https://www.postgresql.org/about/licence/) PostgreSQL License，[PgBouncer](https://www.pgbouncer.org/) ISC。
 - [Altinity Operator](https://github.com/Altinity/clickhouse-operator)、[ClickHouse](https://github.com/ClickHouse/ClickHouse)、[PyIceberg](https://github.com/apache/iceberg-python)、[Arrow](https://github.com/apache/arrow) 与 [Boto3](https://github.com/boto/boto3) 为 Apache-2.0。
 - [Psycopg](https://www.psycopg.org/) 使用 LGPL-3.0 及其上游例外，[SQLAlchemy](https://www.sqlalchemy.org/) 使用 MIT。仅在隔离客户端中运行。[检测依赖锁](infrastructure/tests/storage/requirements.txt)固定 Python wheel 哈希，Go 按源码包的 go.sum 验证模块。发布前复核传递依赖的许可、安全公告及 SBOM。
+
+## R1-05 合成验收工具
+
+- [OPA](https://github.com/open-policy-agent/opa/releases/tag/v1.23.3) Apache-2.0，Linux amd64 静态程序。使用 Rego v1、RS256 和临时测试 CA。
+- [Valkey](https://github.com/valkey-io/valkey/releases/tag/9.2.2) BSD-3-Clause，源码启用 TLS 构建。两者 SHA-256 见 infrastructure/versions.yaml 的 platformProbes。
+- [Temporal Go SDK](https://github.com/temporalio/sdk-go/releases/tag/v1.53.0) MIT，仅用于合成 Worker，依赖见 infrastructure/tests/platform/workflow/go.mod 和 go.sum。分发前仍需复核传递许可与安全公告。

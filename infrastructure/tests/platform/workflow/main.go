@@ -1,0 +1,102 @@
+// Synthetic durability probe. Run only against an isolated test namespace.
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"time"
+
+	enum "go.temporal.io/api/enums/v1"
+	historypb "go.temporal.io/api/history/v1"
+	"go.temporal.io/sdk/activity"
+	"go.temporal.io/sdk/client"
+	"go.temporal.io/sdk/temporal"
+	"go.temporal.io/sdk/worker"
+	"go.temporal.io/sdk/workflow"
+)
+
+const queue = "lc-recovery-v1"
+
+func Probe(ctx workflow.Context) (string, error) {
+	id := workflow.GetInfo(ctx).WorkflowExecution.ID
+	var proceed bool
+	workflow.GetSignalChannel(ctx, "resume").Receive(ctx, &proceed)
+	if !proceed {
+		return "", errors.New("resume rejected")
+	}
+	ctx = workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
+		StartToCloseTimeout: 3 * time.Second, ScheduleToCloseTimeout: time.Minute,
+		RetryPolicy: &temporal.RetryPolicy{InitialInterval: time.Second, BackoffCoefficient: 2, MaximumAttempts: 4},
+	})
+	var result string
+	err := workflow.ExecuteActivity(ctx, Exercise, id).Get(ctx, &result)
+	return result, err
+}
+
+func Exercise(ctx context.Context, id string) (string, error) {
+	switch activity.GetInfo(ctx).Attempt {
+	case 1:
+		return "", errors.New("synthetic transient failure")
+	case 2:
+		<-ctx.Done()
+		return "", ctx.Err()
+	}
+	return id, nil
+}
+
+func run() error {
+	if len(os.Args) != 3 || os.Args[2] == "" {
+		return errors.New("expected command and synthetic key")
+	}
+	c, err := client.Dial(client.Options{HostPort: "127.0.0.1:7233", Namespace: "lc-recovery", Identity: "lc-probe-v1"})
+	if err != nil {
+		return err
+	}
+	defer c.Close()
+	id := "recovery/" + os.Args[2]
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	switch os.Args[1] {
+	case "worker":
+		w := worker.New(c, queue, worker.Options{MaxConcurrentActivityExecutionSize: 2})
+		w.RegisterWorkflow(Probe)
+		w.RegisterActivity(Exercise)
+		return w.Run(worker.InterruptCh())
+	case "start":
+		_, err = c.ExecuteWorkflow(ctx, client.StartWorkflowOptions{ID: id, TaskQueue: queue, WorkflowIDReusePolicy: enum.WORKFLOW_ID_REUSE_POLICY_REJECT_DUPLICATE, WorkflowExecutionErrorWhenAlreadyStarted: true}, Probe)
+		return err
+	case "resume":
+		return c.SignalWorkflow(ctx, id, "", "resume", true)
+	case "cancel":
+		return c.CancelWorkflow(ctx, id, "")
+	case "verify":
+		var result string
+		if err = c.GetWorkflow(ctx, id, "").Get(ctx, &result); err != nil {
+			return err
+		}
+		if result != id {
+			return errors.New("unexpected activity result")
+		}
+		history := new(historypb.History)
+		it := c.GetWorkflowHistory(ctx, id, "", false, enum.HISTORY_EVENT_FILTER_TYPE_ALL_EVENT)
+		for it.HasNext() {
+			event, err := it.Next()
+			if err != nil {
+				return err
+			}
+			history.Events = append(history.Events, event)
+		}
+		replay := worker.NewWorkflowReplayer()
+		replay.RegisterWorkflow(Probe)
+		return replay.ReplayWorkflowHistory(nil, history)
+	}
+	return errors.New("unknown command")
+}
+func main() {
+	if err := run(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
