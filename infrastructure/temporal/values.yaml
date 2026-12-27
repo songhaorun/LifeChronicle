@@ -14,7 +14,7 @@ admintools:
   additionalEnv:
     - {name: SQL_TLS, value: "true"}
     - {name: SQL_TLS_CA_FILE, value: /etc/pg/ca.crt}
-    - {name: SQL_TLS_HOST_VERIFICATION, value: "true"}
+    - {name: SQL_TLS_SERVER_NAME, value: workflows-rw.lc-storage.svc}
 schema:
   backoffLimit: 3
   activeDeadlineSeconds: 600

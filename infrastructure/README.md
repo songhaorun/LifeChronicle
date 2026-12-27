@@ -159,7 +159,8 @@ CI 用 SAN 变更触发重签再恢复，核对密钥变化、计划续签时间
 
 - [x] R1-03 [原生 ACL 28 例](https://github.com/songhaorun/LifeChronicle/actions/runs/50758327005/job/156631225389)验证 Kafka 登记 Topic、消费者组、生产/消费隔离和越权建 Topic。
 - [x] R1-04 [存储原生 ACL 40 例](https://github.com/songhaorun/LifeChronicle/actions/runs/50771697589)覆盖两类 PostgreSQL 数据库、ClickHouse、Catalog 表、对象前缀及列表/删除限制。
-- [ ] R1-05 验证 OPA 和 Valkey ACL。阶段 2 验证控制接口身份授权。
+- [x] R1-05 [原生 ACL 25 例](https://github.com/songhaorun/LifeChronicle/actions/runs/52132868036/job/161203586491)覆盖 OPA 的 15 条接口权限和 Valkey 的 10 条命令及前缀权限。详见[探针说明](PLATFORM.md)。
+- [ ] 阶段 2 验证控制接口身份授权。
 - [ ] R1-06/07 扫描实际观测后端并重跑全部真实网络路径和恢复检查。
 - [ ] E10-01 冻结派生输入、队列和快照协议，验证写入、读取、管理端点物理隔离。
   在此之前不得开放 Public。R1-02 保持未完成，依赖先后冲突由维护者评审。
