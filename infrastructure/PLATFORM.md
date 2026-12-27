@@ -75,3 +75,24 @@ GitOps 同步。部署前需独立供应 temporal-login、temporal-visibility-lo
 archive-workflows 及 backup-workflows 存储桶，配置数据库访问与服务间网络策略。
 workflows-ca 只挂载公开 CA 证书。先验证数据库和角色就绪，再执行 Schema Job，
 最后部署服务并创建 Namespace。禁止将未通过端到端测试的渲染结果应用到生产。
+
+## 四环境交付
+
+平台 Chart 依赖 R1-01 的两个服务账号和 R1-02 默认拒绝策略。使用
+infrastructure/versions.yaml 与 environments/<环境>/platform.yaml 共同渲染。
+policyRevision 指向签名包 Git 提交，credentialRevision 指向本次 Secret 版本。
+更换签名材料和密码后必须更新对应注解并检查滚动结果。测试使用临时签名密钥，
+正式发布需要独立受控签名服务和经评审的信任根。
+
+- lc-control/lc-opa-control-platform 只包含 server.crt、server.key、ca.crt、
+  verify.pem 和 bundle.tar.gz。业务数据库凭据不得加入此卷。将生产签名私钥留在集群外。
+- lc-storage/lc-valkey-platform 只包含 cache.crt、cache.key、ca.crt、users.acl。
+  使用 valkey/acl.py 从独立的 lc-query、lc-control-api、lc-ingestion 和 seed
+  的 .password 文件生成 ACL。seed 只能为验收写入合成样本，正式写入方需另行登记。
+- local 和 development 重启后按空缓存处理。staging 和 production 启用 AOF 和
+  独立 PVC。当前为单实例，故障后由 StatefulSet 重建，未实现多副本自动切换。
+  禁止将安全协调状态放入这套可淘汰缓存。探针运行的 TCP 就绪检查须配合实际
+  签名决策、TLS PING 和读写验证。未来采集器应使用单独受限身份读取命中、过期、
+  驱逐、内存、复制和客户端延迟指标。
+- 变更前保留上一组经验证的 Bundle、公钥、ACL 和凭据版本。失败时恢复整个匹配集合，
+  更新修订号触发滚动，重新跑 25 条 ACL。不得单独回退已撤销或泄漏的凭据。

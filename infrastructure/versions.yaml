@@ -102,11 +102,14 @@ storage:
     exporter: altinity/metrics-exporter:0.28.0@sha256:519fd197832f4065ab234ee1074c898bf1a0f75e29d985f09c50943a82306e50
   clickhouse: clickhouse/clickhouse-server:25.8@sha256:0152dd511befe6a2c2ef53e930726179669b08116da78500b37c51c96ff5ee77
 platformProbes:
+  chart: 0.1.0
   opa:
     version: 1.23.3
+    image: docker.io/openpolicyagent/opa:1.23.3@sha256:012b67c82077e3cefb3e461a619d76f02edc1ecac8bb6c5eb1488946ecf92b74
     sha256: eb9f15fa31dcef64b0becae753dbd3e27ec6fe7641748614d4ea7903af50bd1c
   valkey:
     version: 9.2.2
+    image: docker.io/valkey/valkey:9.2.2@sha256:4f4df4329a2987d49cc51196136f523cbba2f8bd331cca23a7d85ca058e2d28d
     sha256: 3f9c5968701a17f16497f77396e2d1ea658c65533a455a0584d7d93fb6c072c8
   temporal:
     chart: 1.10.0

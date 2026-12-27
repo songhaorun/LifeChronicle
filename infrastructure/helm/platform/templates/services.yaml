@@ -1,0 +1,111 @@
+{{- $lock := .Values.platformProbes }}
+{{- if ne .Chart.Version $lock.chart }}{{ fail "platform chart version mismatch" }}{{ end }}
+{{- range $name, $cfg := dict "lc-opa-control" (dict "namespace" "lc-control" "port" 8181 "image" $lock.opa.image) "lc-valkey" (dict "namespace" "lc-storage" "port" 6379 "image" $lock.valkey.image) }}
+{{- $opa := eq $name "lc-opa-control" }}
+{{- $disk := and (not $opa) $.Values.persistent }}
+{{- if not (regexMatch "@sha256:[a-f0-9]{64}$" $cfg.image) }}{{ fail "image digest required" }}{{ end }}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: {{ $name }}, namespace: {{ $cfg.namespace }}}
+spec:
+  selector: {lifechronicle.io/sa: {{ $name }}}
+  ports: [{port: {{ $cfg.port }}, name: tls}]
+---
+apiVersion: apps/v1
+kind: {{ ternary "StatefulSet" "Deployment" $disk }}
+metadata: {name: {{ $name }}, namespace: {{ $cfg.namespace }}}
+spec:
+  replicas: {{ ternary (int $.Values.policyReplicas) 1 $opa }}
+  {{- if $disk }}
+  serviceName: lc-valkey
+  volumeClaimTemplates:
+    - metadata: {name: data}
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: {requests: {storage: 8Gi}}
+  {{- end }}
+  selector:
+    matchLabels: {lifechronicle.io/sa: {{ $name }}}
+  template:
+    metadata:
+      labels: {lifechronicle.io/sa: {{ $name }}}
+      annotations:
+        lifechronicle.io/credential-revision: {{ required "credentialRevision is required" $.Values.credentialRevision | quote }}
+        {{- if $opa }}
+        lifechronicle.io/policy-revision: {{ required "policyRevision is required" $.Values.policyRevision | quote }}
+        {{- end }}
+    spec:
+      serviceAccountName: {{ $name }}
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        fsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: {{ $name }}
+          image: {{ $cfg.image }}
+          {{- if $opa }}
+          args:
+            - run
+            - --server
+            - --addr=0.0.0.0:8181
+            - --authentication=tls
+            - --authorization=basic
+            - --tls-cert-file=/etc/platform/server.crt
+            - --tls-private-key-file=/etc/platform/server.key
+            - --tls-ca-cert-file=/etc/platform/ca.crt
+            - --verification-key=/etc/platform/verify.pem
+            - --bundle=/etc/platform/bundle.tar.gz
+            - --log-level=error
+          {{- else }}
+          command: [valkey-server]
+          args:
+            - --port
+            - "0"
+            - --tls-port
+            - "6379"
+            - --tls-cert-file
+            - /etc/platform/cache.crt
+            - --tls-key-file
+            - /etc/platform/cache.key
+            - --tls-ca-cert-file
+            - /etc/platform/ca.crt
+            - --tls-auth-clients
+            - "no"
+            - --aclfile
+            - /etc/platform/users.acl
+            - --maxmemory
+            - {{ $.Values.cacheMi }}mb
+            - --maxmemory-policy
+            - allkeys-lru
+            - --save
+            - ""
+            - --appendonly
+            - {{ ternary "yes" "no" $disk | quote }}
+            - --dir
+            - /data
+          {{- end }}
+          ports: [{name: tls, containerPort: {{ $cfg.port }}}]
+          readinessProbe: {tcpSocket: {port: tls}, periodSeconds: 5}
+          livenessProbe: {tcpSocket: {port: tls}, initialDelaySeconds: 20, periodSeconds: 10}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {cpu: "1", memory: {{ ternary 256 (int $.Values.limitMi) $opa }}Mi}
+          volumeMounts:
+            - {name: material, mountPath: /etc/platform, readOnly: true}
+            {{- if not $opa }}
+            - {name: data, mountPath: /data}
+            {{- end }}
+      volumes:
+        - name: material
+          secret: {secretName: {{ $name }}-platform, defaultMode: 0440}
+        {{- if and (not $opa) (not $disk) }}
+        - {name: data, emptyDir: {}}
+        {{- end }}
+{{- end }}
