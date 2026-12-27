@@ -26,17 +26,25 @@ jobs:
           test "$(git rev-parse HEAD)" = "$REVISION"
           go mod verify
           go test -mod=readonly ./...
+          go build -mod=readonly -o "$RUNNER_TEMP/lc-probe" .
       - name: Verify signed bundles and native ACLs on loopback
         run: |
           python -m pip install PyYAML==6.0.3
           python infrastructure/tests/platform/install.py "$RUNNER_TEMP"
           export PATH="$RUNNER_TEMP:$RUNNER_TEMP/valkey/src:$PATH"
           bash infrastructure/tests/platform/native.sh
+      - name: Replay Temporal History after a cold local restart
+        run: |
+          export PATH="$RUNNER_TEMP:$PATH"
+          bash infrastructure/tests/platform/recovery.sh
       - name: Build temporary test image and bootstrap kind
         run: |
           python infrastructure/scripts/foundation.py install "$RUNNER_TEMP/bin"
           export PATH="$RUNNER_TEMP/bin:$PATH"
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          for profile in local development staging production; do
+            python infrastructure/temporal/render.py "$RUNNER_TEMP/temporal.tgz" "$profile" > /dev/null
+          done
           if kind get clusters | grep -Fx "$CLUSTER"; then exit 1; fi
           echo "OWNED=true" >> "$GITHUB_ENV"
           pwsh -File infrastructure/scripts/rebuild-local.ps1 -Name "$CLUSTER"
@@ -57,6 +65,7 @@ jobs:
         run: |
           export PATH="$RUNNER_TEMP:$PATH"
           LC_KIND=yes bash infrastructure/tests/platform/native.sh
+          python infrastructure/tests/platform/egress.py
       - name: Sanitized status
         if: failure() && env.OWNED == 'true'
         run: |
