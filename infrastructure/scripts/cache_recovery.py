@@ -2,7 +2,7 @@
 import hashlib
 import json
 from pathlib import Path
-import secrets
+from secrets import token_hex
 import subprocess
 import tempfile
 
@@ -15,7 +15,7 @@ MATERIAL = "lc-valkey-platform"
 
 def verify(read_authority):
     owned()
-    password = secrets.token_hex(32)
+    password = token_hex(32)
     digest = hashlib.sha256(password.encode()).hexdigest()
     with tempfile.TemporaryDirectory() as tmp:
         subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
