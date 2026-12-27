@@ -154,6 +154,15 @@ def lake(keys, spec, restart_objects):
     evidence = json.loads(invoke(reader, "python", "-c",
         "import sys,json,lake; print(json.dumps(lake.inspect_pointer(sys.argv[1])))", restored))
     assert len(evidence) == 2 and all(type(item["snapshot"]) is int for item in evidence)
+    from cache_recovery import verify
+    def authoritative_snapshot():
+        current = sql(pointer, name, name=name)
+        records = json.loads(invoke(reader, "python", "-c",
+            "import sys,json,lake; print(json.dumps(lake.inspect_pointer(sys.argv[1])))", current))
+        if current != saved or records != evidence:
+            raise RuntimeError("Iceberg facts differ")
+        return [current, records, *[sql("SELECT id FROM state.markers ORDER BY id", db) for db in DBS]]
+    verify(authoritative_snapshot)
     for item in evidence:
         print("INF-C013", item["topic"], item["partition"], item["offset"],
               "snapshot", item["snapshot"], "files", item["files"], "records", item["records"])

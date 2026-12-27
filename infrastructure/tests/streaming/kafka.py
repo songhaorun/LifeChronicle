@@ -125,6 +125,12 @@ def durability():
     if probe("lc-flink", "verify", offset, event) != "allow":
         raise RuntimeError("record lost after broker restart")
     print("INF-C005 acknowledged record verified after broker replacement")
+    from cache_recovery import verify
+    def confirmed_event():
+        if probe("lc-flink", "verify", offset, event) != "allow":
+            raise RuntimeError("acknowledged event unavailable")
+        return [offset, str(event)]
+    verify(confirmed_event)
     # Pause only the pool reconciler. Three separate controllers keep metadata available.
     co = "deployment/strimzi-cluster-operator"
     k("-n", STREAM, "scale", co, "--replicas=0")
