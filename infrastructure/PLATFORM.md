@@ -96,3 +96,18 @@ policyRevision 指向签名包 Git 提交，credentialRevision 指向本次 Secr
   驱逐、内存、复制和客户端延迟指标。
 - 变更前保留上一组经验证的 Bundle、公钥、ACL 和凭据版本。失败时恢复整个匹配集合，
   更新修订号触发滚动，重新跑 25 条 ACL。不得单独回退已撤销或泄漏的凭据。
+
+## kind 恢复验收
+
+仅由 Actions 对 OWNED 专属集群执行 tests/platform/durable.py。复用存储套件安装的
+CNPG 版本和网络边界。测试生成同一临时根下的三张证书，分别挂载到
+workflow-internode、workflow-frontend、workflow-client。Worker 不持有数据库密码。
+主库和 Visibility 的 Schema Job 完成后逐库比对 schema_version。
+确认首个 Workflow Task 已写入 History 后缩容 Worker，离线发送信号，替换 PostgreSQL
+Pod 并逐个重启四个服务部署。恢复 Worker 后检查返回值、Activity 尝试次数和 History
+重放。测试集群没有外部备份端点，独立备份与恢复演练仍待完成。
+
+Kafka 和存储套件分别运行 scripts/cache_recovery.py。只在回环上监听的独立 Valkey
+实例使用一次性、限前缀凭据。以实际读回的事件或控制库、ACK 库标记与快照证据生成
+缓存摘要，替换 Pod 后确认 DBSIZE 为零，再读取权威数据并重建摘要。该检查不实现
+业务身份判定、持久 ACK 协议或生产缓存填充服务。

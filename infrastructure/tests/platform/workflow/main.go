@@ -123,14 +123,22 @@ func run() error {
 			return errors.New("unexpected activity result")
 		}
 		history := new(historypb.History)
+		var attempts int32
 		it := c.GetWorkflowHistory(ctx, id, "", false, enum.HISTORY_EVENT_FILTER_TYPE_ALL_EVENT)
 		for it.HasNext() {
 			event, err := it.Next()
 			if err != nil {
 				return err
 			}
+			if started := event.GetActivityTaskStartedEventAttributes(); started != nil {
+				attempts = started.GetAttempt()
+			}
 			history.Events = append(history.Events, event)
 		}
+		if attempts < 3 {
+			return errors.New("history missing Activity retries")
+		}
+		fmt.Println("History confirms successful Activity attempt", attempts)
 		replay := worker.NewWorkflowReplayer()
 		replay.RegisterWorkflow(Probe)
 		if err := replay.ReplayWorkflowHistory(nil, history); err != nil {

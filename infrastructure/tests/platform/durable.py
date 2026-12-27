@@ -10,7 +10,7 @@ sys.path[:0] = [str(ROOT / "tests/storage"), str(ROOT / "temporal")]
 from cluster import NS, apply, credential, get, k, owned, resource
 from platforms import install, network, policy, restart, rule, wait_for
 from postgres import ready, sql
-from render import render
+from render import TEMPORAL, render
 
 SERVER = {"app.kubernetes.io/instance": "workflows", "app.kubernetes.io/name": "temporal"}
 PG = {"cnpg.io/cluster": "workflows"}
@@ -111,8 +111,10 @@ def run():
     certificates()
     apply(*[o for o in objects if o["kind"] in ("ServiceAccount", "ConfigMap", "Service")])
     job(objects, "schema")
-    for db in ("temporal", "temporal_visibility"):
+    for db, expected in (("temporal", TEMPORAL["schema"]), ("temporal_visibility", TEMPORAL["visibility"])):
         version = sql("SELECT curr_version FROM schema_version", db, name="workflows")
+        if version != expected:
+            raise RuntimeError("unexpected schema version for "+db)
         print(db, "schema", version)
     deployments = [o for o in objects if o["kind"] == "Deployment"]
     apply(*deployments)
