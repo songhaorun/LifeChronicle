@@ -1,0 +1,74 @@
+#!/usr/bin/env python3
+"""Disposable kind probes. Credentials are mounted only for the selected principal."""
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[2]
+MATRIX = yaml.safe_load((ROOT / "helm/lifechronicle/matrix.yaml").read_text())
+IMAGE = "lc-platform:" + os.environ["REVISION"]
+
+
+def namespace(sa):
+    return "lc-" + MATRIX[sa]["zone"]
+
+
+def kube(sa, *args, data=None):
+    subprocess.run(["kubectl", "-n", namespace(sa), *args], input=data, text=True, check=True)
+
+
+def deploy(sa, files, cmd, port=None):
+    labels = {"lifechronicle.io/sa": sa, "app": sa}
+    kube(sa, "create", "secret", "generic", sa + "-fixture",
+         *["--from-file=" + f for f in ["ca.crt", *files]])
+    container = dict(name="probe", image=IMAGE, imagePullPolicy="Never", command=cmd,
+                     workingDir="/fixture", env=[dict(name="LC_CERTS", value="/fixture")],
+                     resources=dict(limits=dict(cpu="500m", memory="192Mi")),
+                     volumeMounts=[dict(name="fixture", mountPath="/fixture", readOnly=True)],
+                     securityContext=dict(allowPrivilegeEscalation=False, readOnlyRootFilesystem=True,
+                                          capabilities={"drop": ["ALL"]}))
+    if port:
+        container["readinessProbe"] = dict(tcpSocket=dict(port=port), periodSeconds=2)
+        kube(sa, "apply", "-f", "-", data=json.dumps(dict(
+            apiVersion="v1", kind="Service", metadata=dict(name=sa),
+            spec=dict(selector=labels, ports=[dict(port=port)]))))
+    spec = dict(serviceAccountName=sa, automountServiceAccountToken=False,
+                securityContext=dict(runAsNonRoot=True, runAsUser=10001,
+                                     seccompProfile=dict(type="RuntimeDefault")),
+                containers=[container], volumes=[dict(name="fixture", secret=dict(secretName=sa+"-fixture"))])
+    kube(sa, "apply", "-f", "-", data=json.dumps(dict(
+        apiVersion="v1", kind="Pod", metadata=dict(name=sa, labels=labels), spec=spec)))
+
+
+def setup():
+    opa, cache = "lc-opa-control", "lc-valkey"
+    deploy(opa, ["server.crt", "server.key", "verify.pem", "bundle.tar.gz"],
+           ["opa", "run", "-s", "-a", "0.0.0.0:8181", "--authentication=tls",
+            "--authorization=basic", "--tls-cert-file=server.crt", "--tls-private-key-file=server.key",
+            "--tls-ca-cert-file=ca.crt", "--verification-key=verify.pem", "-b", "bundle.tar.gz",
+            "--log-level=error"], 8181)
+    deploy(cache, ["cache.crt", "cache.key", "users.acl", "cache.conf"],
+           ["valkey-server", "cache.conf"], 6379)
+    callers = [sa for sa, row in MATRIX.items() if opa in row["grants"]]
+    for sa in callers:
+        files = [sa+".crt", sa+".key"]
+        if cache in MATRIX[sa]["grants"]:
+            files.append(sa+".password")
+        deploy(sa, files, ["sleep", "1800"])
+    for sa in [opa, cache, *callers]:
+        kube(sa, "wait", "--for=condition=Ready", "pod/"+sa, "--timeout=90s")
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["setup"]:
+        setup()
+    else:
+        case = json.load(sys.stdin)
+        sa, peer = case["account"], case["endpoint"]
+        host = peer + "." + namespace(peer) + ".svc"
+        kube(sa, "exec", "-i", sa, "--", "env", "LC_HOST="+host, "python",
+             "/adapter.py", data=json.dumps(case))
