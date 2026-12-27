@@ -1,0 +1,55 @@
+# R1-05 合成探针操作说明
+
+仅用于独占测试环境。工作包仍在开发，禁止用于生产授权。
+
+## 策略与缓存
+
+从仓库根目录运行以下命令。使用空临时目录安装已锁定的 Linux amd64 工具。
+需要 Python、PyYAML、OpenSSL、make、C 编译器及 TLS 开发头文件。
+
+```bash
+tools=$(mktemp -d)
+python infrastructure/tests/platform/install.py "$tools"
+PATH="$tools:$tools/valkey/src:$PATH" bash infrastructure/tests/platform/native.sh
+```
+
+测试生成一次性 CA、每个调用方独立证书、Bundle 签名密钥和缓存密码。
+签名密钥只留在临时构建目录。按 Git SHA 标识 Bundle，发布前运行 Rego 测试
+（覆盖率至少 95%），校验合法包并确认非信任签名和内容篡改都被拒绝。
+回滚时使用上一个已验证提交的签名包和相应公钥，先验证再切换，禁止跳过验签。
+当前探针每次生成新信任根，未提供跨发布版本的密钥管理。
+
+调用方证书 CN 必须与 POST /v1/data/lc/decision/{account} 的 account 一致。
+只处理合成动作 synthetic-probe。输入必须精确包含 schema=v1、action 和 zone。
+公开、投影、私有分别使用 public、projection、private。输出 result 只包含
+version=v1 和布尔 allow。仅显式 true 可以继续。不可用、超时、缺策略、
+字段缺失、结构异常和版本不兼容均拒绝。投影失败时禁止发布。
+只记录提交、调用方、操作、结果和拒绝类别，禁记请求体、密码或 Token。
+HTTP 401 unauthorized 证明 API 拒绝，正常决策 false 单独检查。
+
+缓存测试仅写入 60 秒合成值，Query 只读 query:*，Control 与 Ingestion
+各自读写 control:* 和 ingestion:*。只给 seed 写入测试样本的权限。
+只允许易失缓存使用 allkeys-lru，短期安全协调须隔离且禁止淘汰。
+缓存丢失后重新读取权威数据，身份、Nonce、限流或 ACK 无法核实时拒绝。
+ACL 中 SET 本身不强制 TTL，当前探针不能证明业务写入总带 TTL。
+
+## Temporal 探针
+
+[官方 Chart 1.10.0](https://github.com/temporalio/helm-charts/tree/temporal-1.10.0/charts/temporal)
+对应 [Server 1.33.0](https://github.com/temporalio/temporal/releases/tag/v1.33.0)。
+候选 PostgreSQL v12 插件主 Schema 为 1.19，Visibility 为 1.15。
+上线前需要对已有 PostgreSQL 17.10 验证迁移、隔离和备份恢复。
+先备份两个库并迁移 Visibility，禁止直接回退已迁移的库。
+
+在隔离测试环境中，探针要求本机回环地址 7233、lc-recovery 命名空间和
+lc-recovery-v1 队列。进入 tests/platform/workflow 后执行 go build -o /tmp/lc-probe .
+并分别运行 /tmp/lc-probe worker fixture、start、resume、verify 或 cancel，
+每个子命令都需同一合成键作为末尾参数。用 recovery/ 加该键构成 Workflow ID。
+verify 从服务器读取结果并重放 History。重复 ID 拒绝不等于外部操作恰好一次，
+Activity 重试仍要求副作用接收端按业务键去重。
+
+## 清理与回退
+
+CI 只删除本次创建的 kind 集群。回退探针时按逆序撤销分支提交。
+当前没有生产安装、数据库迁移或持久化业务变更。不要将回环结果计入
+Kubernetes 网络隔离、持久化恢复或 R1-02 最终验收。

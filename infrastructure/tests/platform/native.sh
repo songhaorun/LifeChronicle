@@ -21,6 +21,7 @@ for id in server cache lc-ingestion lc-control-api lc-projection lc-query lc-pub
   if [ "$id" = cache ]; then echo subjectAltName=DNS:localhost,DNS:lc-valkey.lc-storage.svc > ext; fi
   openssl x509 -req -in req -CA ca.crt -CAkey ca.key -CAcreateserial -days 1 -extfile ext -out "$id.crt"
 done
+python "$root/tests/platform/test_client.py"
 opa test "$root/opa" --coverage --threshold 95 > coverage.json
 openssl genrsa -out signing.key 2048 2>/dev/null
 openssl rsa -in signing.key -pubout -out verify.pem
@@ -74,3 +75,30 @@ for args in [("DEL","query:probe"), ("MGET","query:probe","control:probe"),
     raise RuntimeError("query ACL violation")
 PY
 python "$root/tests/acl.py" --stage R1-05 --adapter "$root/tests/platform/adapter.py"
+# Stop both services and exercise the caller while no policy endpoint exists.
+kill "$opa_pid" "$cache_pid"
+wait "$opa_pid" || true
+wait "$cache_pid" || true
+opa_pid=
+cache_pid=
+python - <<'PY'
+from adapter import authorized
+assert not authorized("lc-projection", dict(schema="v1", action="synthetic-probe", zone="projection"))
+PY
+# Only the new credential may connect after this cold restart.
+mv lc-query.password old.password
+openssl rand -hex 32 > lc-query.password
+hash=$(printf %s "$(cat lc-query.password)" | sha256sum | cut -d' ' -f1)
+sed -i "/^user lc-query /s/#[a-f0-9]*/#$hash/" users.acl
+valkey-server "$root/valkey/cache.conf" > restarted.log &
+cache_pid=$!
+sleep 1
+if VALKEYCLI_AUTH=$(cat old.password) valkey-cli -e --tls --cacert ca.crt --sni localhost \
+  --user lc-query GET query:probe >auth.log 2>&1; then exit 1; fi
+grep -q WRONGPASS auth.log
+python - <<'PY'
+from adapter import cache
+assert cache("lc-query", "GET", "query:probe") == ""
+assert cache("seed", "SET", "query:probe", "rebuilt", "EX", "60") == "OK"
+assert cache("lc-query", "GET", "query:probe") == "rebuilt"
+PY
