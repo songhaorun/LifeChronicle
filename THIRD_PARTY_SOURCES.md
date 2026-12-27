@@ -200,3 +200,4 @@ CANDIDATE，Owner @songhaorun。精确版本、Chart 源包 SHA-256 和 OCI 索�
 - [OPA](https://github.com/open-policy-agent/opa/releases/tag/v1.23.3) Apache-2.0，Linux amd64 静态程序。使用 Rego v1、RS256 和临时测试 CA。
 - [Valkey](https://github.com/valkey-io/valkey/releases/tag/9.2.2) BSD-3-Clause，源码启用 TLS 构建。两者 SHA-256 见 infrastructure/versions.yaml 的 platformProbes。
 - [Temporal Go SDK](https://github.com/temporalio/sdk-go/releases/tag/v1.53.0) MIT，仅用于合成 Worker，依赖见 infrastructure/tests/platform/workflow/go.mod 和 go.sum。分发前仍需复核传递许可与安全公告。
+- [Temporal Server 与 admin-tools](https://github.com/temporalio/temporal/releases/tag/v1.33.0)、[Helm Chart](https://github.com/temporalio/helm-charts/releases/tag/temporal-1.10.0) 和 [CLI](https://github.com/temporalio/cli/releases/tag/v1.11.0) 按各仓库 MIT 许可证使用，版本与摘要见 platformProbes.temporal。CLI 的本地开发服务器只用于合成重放验收。

@@ -53,3 +53,25 @@ Activity 重试仍要求副作用接收端按业务键去重。
 CI 只删除本次创建的 kind 集群。回退探针时按逆序撤销分支提交。
 当前没有生产安装、数据库迁移或持久化业务变更。不要将回环结果计入
 Kubernetes 网络隔离、持久化恢复或 R1-02 最终验收。
+
+### 验收命令与边界
+
+将安装目录加入 PATH，在仓库根目录构建独立 Worker 并执行回环恢复测试。
+
+```bash
+export PATH="$tools:$PATH"
+(cd infrastructure/tests/platform/workflow && go build -mod=readonly -o "$tools/lc-probe" .)
+bash infrastructure/tests/platform/recovery.sh
+python infrastructure/temporal/render.py "$tools/temporal.tgz" local
+```
+
+恢复脚本在 127.0.0.1 启动 CLI 开发服务器。确认完成首个 Workflow Task 后停止
+Worker，离线发送信号，重启服务器和 Worker，核对结果、兼容重放、故意不兼容
+重放、重复 ID 和取消终态。负向重放预计产生 TMPRL1100。CLI 使用临时文件，
+退出即清理。该结果不覆盖 CNPG 故障切换。
+
+渲染器使用各环境 storage.yaml 的副本数和容量，输出至 lc-storage，尚未接入
+GitOps 同步。部署前需独立供应 temporal-login、temporal-visibility-login、
+archive-workflows 及 backup-workflows 存储桶，配置数据库访问与服务间网络策略。
+workflows-ca 只挂载公开 CA 证书。先验证数据库和角色就绪，再执行 Schema Job，
+最后部署服务并创建 Namespace。禁止将未通过端到端测试的渲染结果应用到生产。

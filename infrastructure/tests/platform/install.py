@@ -26,3 +26,18 @@ for name, url in {
         (root / ("valkey-" + lock[name]["version"])).rename(root / "valkey")
         subprocess.run(["make", "-C", root / "valkey", "-j2", "BUILD_TLS=yes",
                         "MALLOC=libc", "OPTIMIZATION=-O1"], check=True)
+
+temporal = lock["temporal"]
+cli = temporal["cli"]
+for asset, source, digest in [
+    ("temporal.tgz", "helm-charts/releases/download/temporal-{0}/temporal-{0}.tgz".format(
+        temporal["chart"]), temporal["sha256"]),
+    ("cli.tgz", "cli/releases/download/v{0}/temporal_cli_{0}_linux_amd64.tar.gz".format(
+        cli["version"]), cli["sha256"]),
+]:
+    target = root / asset
+    urllib.request.urlretrieve("https://github.com/temporalio/" + source, target)
+    if hashlib.sha256(target.read_bytes()).hexdigest() != digest:
+        raise SystemExit(f"{asset} digest mismatch")
+with tarfile.open(root / "cli.tgz") as archive:
+    archive.extract("temporal", root, filter="data")

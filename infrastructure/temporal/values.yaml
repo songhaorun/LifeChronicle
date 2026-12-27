@@ -1,0 +1,68 @@
+serviceAccount:
+  create: true
+  name: temporal-server
+  automountServiceAccountToken: false
+web:
+  enabled: false
+admintools:
+  enabled: false
+  additionalVolumes: &ca
+    - name: pg-ca
+      secret: {secretName: workflows-ca, items: [{key: ca.crt, path: ca.crt}]}
+  additionalVolumeMounts: &mount
+    - {name: pg-ca, mountPath: /etc/pg, readOnly: true}
+  additionalEnv:
+    - {name: SQL_TLS, value: "true"}
+    - {name: SQL_TLS_CA_FILE, value: /etc/pg/ca.crt}
+    - {name: SQL_TLS_HOST_VERIFICATION, value: "true"}
+schema:
+  backoffLimit: 3
+  activeDeadlineSeconds: 600
+  securityContext: &pod
+    runAsNonRoot: true
+    runAsUser: 1000
+    fsGroup: 1000
+    seccompProfile: {type: RuntimeDefault}
+  containerSecurityContext: &restricted
+    allowPrivilegeEscalation: false
+    capabilities: {drop: [ALL]}
+server:
+  securityContext: *pod
+  frontend: {containerSecurityContext: *restricted}
+  history: {containerSecurityContext: *restricted}
+  matching: {containerSecurityContext: *restricted}
+  worker: {containerSecurityContext: *restricted}
+  additionalVolumes: *ca
+  additionalVolumeMounts: *mount
+  resources:
+    requests: {cpu: 100m, memory: 256Mi}
+    limits: {cpu: "1", memory: 1Gi}
+  config:
+    logLevel: warn
+    namespaces:
+      create: true
+      namespace:
+        - {name: lc-recovery, retention: 7d}
+    persistence:
+      numHistoryShards: 512
+      datastores:
+        default:
+          sql: &db
+            pluginName: postgres12
+            databaseName: temporal
+            connectAddr: workflows-rw.lc-storage.svc:5432
+            connectProtocol: tcp
+            user: temporal
+            existingSecret: temporal-login
+            secretKey: password
+            createDatabase: false
+            manageSchema: true
+            maxConns: 4
+            maxIdleConns: 2
+            tls: {enabled: true, caFile: /etc/pg/ca.crt, enableHostVerification: true}
+        visibility:
+          sql:
+            <<: *db
+            databaseName: temporal_visibility
+            user: temporal_visibility
+            existingSecret: temporal-visibility-login

@@ -22,7 +22,15 @@ const queue = "lc-recovery-v1"
 func Probe(ctx workflow.Context) (string, error) {
 	id := workflow.GetInfo(ctx).WorkflowExecution.ID
 	var proceed bool
-	workflow.GetSignalChannel(ctx, "resume").Receive(ctx, &proceed)
+	selector := workflow.NewSelector(ctx)
+	selector.AddReceive(workflow.GetSignalChannel(ctx, "resume"), func(c workflow.ReceiveChannel, _ bool) {
+		c.Receive(ctx, &proceed)
+	})
+	selector.AddReceive(ctx.Done(), func(workflow.ReceiveChannel, bool) {})
+	selector.Select(ctx)
+	if ctx.Err() != nil {
+		return "", ctx.Err()
+	}
 	if !proceed {
 		return "", errors.New("resume rejected")
 	}
@@ -70,7 +78,13 @@ func run() error {
 	case "resume":
 		return c.SignalWorkflow(ctx, id, "", "resume", true)
 	case "cancel":
-		return c.CancelWorkflow(ctx, id, "")
+		if err := c.CancelWorkflow(ctx, id, ""); err != nil {
+			return err
+		}
+		if err := c.GetWorkflow(ctx, id, "").Get(ctx, nil); !temporal.IsCanceledError(err) {
+			return errors.New("cancellation not confirmed")
+		}
+		return nil
 	case "verify":
 		var result string
 		if err = c.GetWorkflow(ctx, id, "").Get(ctx, &result); err != nil {
@@ -90,7 +104,17 @@ func run() error {
 		}
 		replay := worker.NewWorkflowReplayer()
 		replay.RegisterWorkflow(Probe)
-		return replay.ReplayWorkflowHistory(nil, history)
+		if err := replay.ReplayWorkflowHistory(nil, history); err != nil {
+			return err
+		}
+		incompatible := worker.NewWorkflowReplayer()
+		incompatible.RegisterWorkflowWithOptions(func(ctx workflow.Context) (string, error) {
+			return "", workflow.Sleep(ctx, time.Hour)
+		}, workflow.RegisterOptions{Name: "Probe"})
+		if incompatible.ReplayWorkflowHistory(nil, history) == nil {
+			return errors.New("incompatible replay unexpectedly accepted")
+		}
+		return nil
 	}
 	return errors.New("unknown command")
 }
