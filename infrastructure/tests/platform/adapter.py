@@ -80,7 +80,9 @@ def probe(account, endpoint, op):
         raise RuntimeError("unexpected cache grant")
     if op == prefix + "-cache-rw":
         ttl = int(os.getenv("CACHE_TTL_SECONDS", "60"))
-        if not 1 <= ttl <= 86400 or cache(account, "SET", key, "fixture", "EX", str(ttl)) != "OK":
+        if not 1 <= ttl <= 86400:
+            raise ValueError("invalid expiry")
+        if cache(account, "SET", key, "fixture", "EX", str(ttl)) != "OK":
             raise RuntimeError("write failed")
     elif op != "query-cache-read":
         raise ValueError(op)

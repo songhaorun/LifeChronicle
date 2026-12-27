@@ -93,13 +93,13 @@ def exercise():
     # Keys query:probe and control:probe hash to 7360 and 13004 respectively.
     ttl = int(get(STORAGE, "configmap/lc-cache-client")["data"]["CACHE_TTL_SECONDS"])
     os.environ["CACHE_TTL_SECONDS"] = str(ttl)
+    print("TLS cluster ready", flush=True)
     admin(1, "SET", "query:probe", "fixture", "EX", 600, user="seed",
           auth=Path("seed.password").read_text().strip())
     verify_acl()
     if not 0 < int(admin(5, "TTL", "control:probe")) <= ttl:
         raise RuntimeError("missing configured TTL on original master")
-    until(lambda: field(5, ("info", "replication"), "connected_slaves") == "1"
-          or field(5, ("info", "replication"), "connected_replicas") == "1", "replication")
+    until(lambda: field(5, ("info", "replication"), "connected_slaves") == "1", "replication")
     print("Chart ACL and TTL verified. Removing slot owner 5", flush=True)
     k("-n", STORAGE, "scale", "statefulset/"+CACHE, "--replicas=5")
     k("-n", STORAGE, "wait", "--for=delete", "pod/lc-valkey-5", "--timeout=120s")

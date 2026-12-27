@@ -1,7 +1,6 @@
 """Adopt already bootstrapped runtime objects at the exact CI revision."""
 from collections import defaultdict
 import os
-from pathlib import Path
 
 import yaml
 
@@ -47,12 +46,12 @@ def adopt(name, objects, source):
             dict(apiGroups=[group], resources=[plural], verbs=["get", "list", "watch"])
             for group, plural in sorted(readers)])]:
         role = "Role" if ns else "ClusterRole"
-        meta = dict(name=name)
+        meta = dict(name="lc-gitops-" + name)
         if ns:
             meta["namespace"] = ns
         apply(dict(apiVersion=rbac + "/v1", kind=role, metadata=meta, rules=grants),
               dict(apiVersion=rbac + "/v1", kind=role+"Binding", metadata=meta,
-                   subjects=[subject], roleRef=dict(apiGroup=rbac, kind=role, name=name)))
+                   subjects=[subject], roleRef=dict(apiGroup=rbac, kind=role, name=meta["name"])))
     app = yaml.safe_load(application(sha))
     app["metadata"]["name"] = name
     spec = app["spec"]

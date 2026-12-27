@@ -1,8 +1,24 @@
 """Caller contract tests complement the native mTLS probes."""
+import os
 import unittest
 from unittest.mock import patch
 
-from adapter import authorized
+from adapter import authorized, probe
+
+
+class CacheTTL(unittest.TestCase):
+    @patch.dict(os.environ, CACHE_TTL_SECONDS="37")
+    @patch("adapter.cache", side_effect=["PONG", "OK", "fixture"])
+    def test_client_uses_configured_expiry(self, cache):
+        probe("lc-ingestion", "lc-valkey", "ingestion-cache-rw")
+        cache.assert_any_call("lc-ingestion", "SET", "ingestion:probe", "fixture", "EX", "37")
+
+    @patch("adapter.cache", return_value="PONG")
+    def test_invalid_expiry_never_writes(self, cache):
+        for ttl in ("0", "-1", "86401", "unknown"):
+            with patch.dict(os.environ, CACHE_TTL_SECONDS=ttl), self.assertRaises(ValueError):
+                probe("lc-control-api", "lc-valkey", "control-cache-rw")
+        self.assertTrue(all(call.args[1] == "PING" for call in cache.call_args_list))
 
 
 class FailClosed(unittest.TestCase):

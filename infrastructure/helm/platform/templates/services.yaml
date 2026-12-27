@@ -66,8 +66,9 @@ spec:
             - --tls-private-key-file=/etc/platform/server.key
             - --tls-ca-cert-file=/etc/platform/ca.crt
             - --verification-key=/etc/platform/verify.pem
-            - --bundle=/etc/platform/bundle.tar.gz
             - --log-level=error
+            - --bundle
+            - /etc/platform/bundle.tar.gz
           {{- else }}
           command: [valkey-server]
           args:
