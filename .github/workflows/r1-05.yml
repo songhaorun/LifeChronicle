@@ -44,6 +44,8 @@ jobs:
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
           for profile in local development staging production; do
             python infrastructure/temporal/render.py "$RUNNER_TEMP/temporal.tgz" "$profile" > /dev/null
+            helm lint --strict infrastructure/helm/platform -f infrastructure/versions.yaml -f "infrastructure/environments/$profile/platform.yaml" --set-string policyRevision="$REVISION",credentialRevision="$REVISION"
+            helm template platform infrastructure/helm/platform -f infrastructure/versions.yaml -f "infrastructure/environments/$profile/platform.yaml" --set-string policyRevision="$REVISION",credentialRevision="$REVISION" > /dev/null
           done
           if kind get clusters | grep -Fx "$CLUSTER"; then exit 1; fi
           echo "OWNED=true" >> "$GITHUB_ENV"

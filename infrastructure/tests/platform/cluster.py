@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Disposable kind probes. Credentials are mounted only for the selected principal."""
+import hashlib
 import json
+import secrets
 import os
 from pathlib import Path
 import subprocess
@@ -63,9 +65,44 @@ def setup():
         kube(sa, "wait", "--for=condition=Ready", "pod/"+sa, "--timeout=90s")
 
 
+def cold_restart():
+    cache, query = "lc-valkey", "lc-query"
+    old = Path(query+".password").read_text().strip()
+    new = secrets.token_hex(32)
+    digest = lambda value: hashlib.sha256(value.encode()).hexdigest()
+    acl = Path("users.acl")
+    acl.write_text(acl.read_text().replace(digest(old), digest(new)))
+    Path(query+".password").write_text(new)
+    for sa in (cache, query):
+        kube(sa, "delete", "pod", sa, "--wait=true")
+        kube(sa, "delete", "secret", sa+"-platform")
+    deploy(cache, ["cache.crt", "cache.key", "users.acl", "cache.conf"],
+           ["valkey-server", "cache.conf"], 6379)
+    deploy(query, [query+".crt", query+".key", query+".password"], ["sleep", "1800"])
+    for sa in (cache, query):
+        kube(sa, "wait", "--for=condition=Ready", "pod/"+sa, "--timeout=90s")
+    kube(query, "exec", "-i", query, "--", "python", "-c", """
+import os, subprocess, sys
+host = 'lc-valkey.lc-storage.svc'
+cmd = ['valkey-cli', '-e', '--raw', '--tls', '--cacert', 'ca.crt', '--sni', host,
+       '-h', host, '--user', 'lc-query', 'GET', 'query:probe']
+def read(password):
+    return subprocess.run(cmd, capture_output=True, text=True,
+                          env=dict(os.environ, VALKEYCLI_AUTH=password), timeout=5)
+prior = read(sys.stdin.read())
+assert prior.returncode and 'WRONGPASS' in prior.stdout + prior.stderr
+with open('lc-query.password') as f:
+    current = read(f.read())
+assert current.returncode == 0 and not current.stdout.strip()
+""", data=old)
+    print("Valkey replacement Pod rejected old password and returned cold miss")
+
+
 if __name__ == "__main__":
     if sys.argv[1:] == ["setup"]:
         setup()
+    elif sys.argv[1:] == ["restart"]:
+        cold_restart()
     else:
         case = json.load(sys.stdin)
         sa, peer = case["account"], case["endpoint"]

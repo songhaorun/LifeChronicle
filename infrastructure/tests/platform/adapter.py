@@ -12,7 +12,7 @@ ROOT = Path(os.environ["LC_CERTS"])
 HOST = os.getenv("LC_HOST", "localhost")
 
 
-def policy(account, operation, body):
+def policy(account, operation, body, *, port=8181):
     ctx = ssl.create_default_context(cafile=str(ROOT / "ca.crt"))
     ctx.load_cert_chain(ROOT / (account + ".crt"), ROOT / (account + ".key"))
     method, path = {
@@ -23,7 +23,7 @@ def policy(account, operation, body):
     payload = json.dumps({"input": body}).encode() if method == "POST" else None
     if method == "PUT":
         payload = b"package probe\n"
-    req = request.Request(f"https://{HOST}:8181/v1/{path}", payload,
+    req = request.Request(f"https://{HOST}:{port}/v1/{path}", payload,
                           {"Content-Type": "application/json"}, method=method)
     with request.urlopen(req, context=ctx, timeout=3) as response:
         return json.load(response)["result"]

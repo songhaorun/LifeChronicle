@@ -43,24 +43,25 @@ opa run -s -a 127.0.0.1:8181 --authentication=tls --authorization=basic \
   --verification-key verify.pem -b bundle.tar.gz --log-level error &
 opa_pid=$!
 fi
-echo 'user default off resetpass -@all' > users.acl
-for row in 'lc-query query +get' 'lc-control-api control +get +set' 'lc-ingestion ingestion +get +set' 'seed query +set'; do
-  read -r id prefix commands <<< "$row"
+for id in lc-query lc-control-api lc-ingestion seed; do
   openssl rand -hex 32 > "$id.password"
-  hash=$(printf %s "$(cat "$id.password")" | sha256sum | cut -d' ' -f1)
-  echo "user $id on #$hash ~$prefix:* -@all +ping $commands" >> users.acl
 done
+python "$root/valkey/acl.py" . > users.acl
 if [ "${LC_KIND:-}" = yes ]; then
   sed -e 's/bind 127.0.0.1/bind 0.0.0.0/' -e 's/server\./cache./' "$root/valkey/cache.conf" > cache.conf
   python "$root/tests/platform/cluster.py" setup
   kubectl -n lc-storage exec -i lc-valkey -- sh -c 'export VALKEYCLI_AUTH=$(cat); valkey-cli -e --tls --cacert ca.crt --sni localhost --user seed SET query:probe fixture EX 600' <seed.password
   python "$root/tests/acl.py" --stage R1-05 --adapter "$root/tests/platform/cluster.py"
+  python "$root/tests/platform/cluster.py" restart
+  kubectl -n lc-storage exec -i lc-valkey -- sh -c 'export VALKEYCLI_AUTH=$(cat); valkey-cli -e --tls --cacert ca.crt --sni localhost --user seed SET query:probe fixture EX 600' <seed.password
+  python "$root/tests/acl.py" --stage R1-05 --endpoint lc-valkey --adapter "$root/tests/platform/cluster.py"
   exit 0
 fi
 valkey-server "$root/valkey/cache.conf" > server.log &
 cache_pid=$!
 sleep 1
 export PYTHONPATH="$root/tests/platform"
+python "$root/tests/platform/bundles.py" "$root/opa/policy"
 python - <<'PY'
 from adapter import cache, policy
 assert cache("seed", "SET", "query:probe", "fixture", "EX", "120") == "OK"
@@ -88,8 +89,7 @@ PY
 # Only the new credential may connect after this cold restart.
 mv lc-query.password old.password
 openssl rand -hex 32 > lc-query.password
-hash=$(printf %s "$(cat lc-query.password)" | sha256sum | cut -d' ' -f1)
-sed -i "/^user lc-query /s/#[a-f0-9]*/#$hash/" users.acl
+python "$root/valkey/acl.py" . > users.acl
 valkey-server "$root/valkey/cache.conf" > restarted.log &
 cache_pid=$!
 sleep 1
