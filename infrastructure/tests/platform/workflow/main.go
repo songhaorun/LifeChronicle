@@ -3,6 +3,8 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"os"
@@ -58,7 +60,22 @@ func run() error {
 	if len(os.Args) != 3 || os.Args[2] == "" {
 		return errors.New("expected command and synthetic key")
 	}
-	c, err := client.Dial(client.Options{HostPort: "127.0.0.1:7233", Namespace: "lc-recovery", Identity: "lc-probe-v1"})
+	options := client.Options{HostPort: "127.0.0.1:7233", Namespace: "lc-recovery", Identity: "lc-probe-v1"}
+	if os.Getenv("LC_KIND") == "yes" {
+		const host = "workflows-temporal-frontend.lc-storage.svc"
+		options.HostPort = host + ":7233"
+		pair, err := tls.LoadX509KeyPair("/tls/tls.crt", "/tls/tls.key")
+		if err != nil {
+			return err
+		}
+		pem, err := os.ReadFile("/tls/ca.crt")
+		roots := x509.NewCertPool()
+		if err != nil || !roots.AppendCertsFromPEM(pem) {
+			return errors.New("invalid workflow CA")
+		}
+		options.ConnectionOptions.TLS = &tls.Config{ServerName: host, RootCAs: roots, Certificates: []tls.Certificate{pair}, MinVersion: tls.VersionTLS12}
+	}
+	c, err := client.Dial(options)
 	if err != nil {
 		return err
 	}
@@ -75,6 +92,18 @@ func run() error {
 	case "start":
 		_, err = c.ExecuteWorkflow(ctx, client.StartWorkflowOptions{ID: id, TaskQueue: queue, WorkflowIDReusePolicy: enum.WORKFLOW_ID_REUSE_POLICY_REJECT_DUPLICATE, WorkflowExecutionErrorWhenAlreadyStarted: true}, Probe)
 		return err
+	case "waiting":
+		it := c.GetWorkflowHistory(ctx, id, "", false, enum.HISTORY_EVENT_FILTER_TYPE_ALL_EVENT)
+		for it.HasNext() {
+			event, err := it.Next()
+			if err != nil {
+				return err
+			}
+			if event.GetEventType() == enum.EVENT_TYPE_WORKFLOW_TASK_COMPLETED {
+				return nil
+			}
+		}
+		return errors.New("first task pending")
 	case "resume":
 		return c.SignalWorkflow(ctx, id, "", "resume", true)
 	case "cancel":

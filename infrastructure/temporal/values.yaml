@@ -12,8 +12,6 @@ admintools:
   additionalVolumeMounts: &mount
     - {name: pg-ca, mountPath: /etc/pg, readOnly: true}
   additionalEnv:
-    - {name: SQL_TLS, value: "true"}
-    - {name: SQL_TLS_CA_FILE, value: /etc/pg/ca.crt}
     - {name: SQL_TLS_SERVER_NAME, value: workflows-rw.lc-storage.svc}
 schema:
   backoffLimit: 3
@@ -27,6 +25,17 @@ schema:
     allowPrivilegeEscalation: false
     capabilities: {drop: [ALL]}
 server:
+  tls:
+    internode:
+      enabled: true
+      secretName: workflow-internode
+      serverName: workflow-internode.lc-storage.svc
+      requireClientAuth: true
+    frontend:
+      enabled: true
+      secretName: workflow-frontend
+      serverName: workflows-temporal-frontend.lc-storage.svc
+      requireClientAuth: true
   securityContext: *pod
   frontend: {containerSecurityContext: *restricted}
   history: {containerSecurityContext: *restricted}
