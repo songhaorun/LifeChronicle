@@ -107,5 +107,6 @@ if __name__ == "__main__":
         case = json.load(sys.stdin)
         sa, peer = case["account"], case["endpoint"]
         host = peer + "." + namespace(peer) + ".svc"
-        kube(sa, "exec", "-i", sa, "--", "env", "LC_HOST="+host, "python",
+        kube(sa, "exec", "-i", sa, "--", "env", "LC_HOST="+host,
+             "CACHE_TTL_SECONDS="+os.getenv("CACHE_TTL_SECONDS", "60"), "python",
              "/adapter.py", data=json.dumps(case))

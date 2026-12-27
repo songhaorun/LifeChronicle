@@ -39,7 +39,7 @@ def authorized(account, body):
 
 
 def cache(account, *args):
-    cmd = ["valkey-cli", "-e", "--raw", "--tls", "--cacert", str(ROOT / "ca.crt"),
+    cmd = ["valkey-cli", "-c", "-e", "--raw", "--tls", "--cacert", str(ROOT / "ca.crt"),
            "--sni", HOST, "-h", HOST, "--user", account, *args]
     password = (ROOT / (account + ".password")).read_text().strip()
     p = subprocess.run(cmd, env=dict(os.environ, VALKEYCLI_AUTH=password),
@@ -79,7 +79,8 @@ def probe(account, endpoint, op):
             return "NOPERM"
         raise RuntimeError("unexpected cache grant")
     if op == prefix + "-cache-rw":
-        if cache(account, "SET", key, "fixture", "EX", "60") != "OK":
+        ttl = int(os.getenv("CACHE_TTL_SECONDS", "60"))
+        if not 1 <= ttl <= 86400 or cache(account, "SET", key, "fixture", "EX", str(ttl)) != "OK":
             raise RuntimeError("write failed")
     elif op != "query-cache-read":
         raise ValueError(op)

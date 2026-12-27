@@ -55,6 +55,8 @@ if [ "${LC_KIND:-}" = yes ]; then
   python "$root/tests/platform/cluster.py" restart
   kubectl -n lc-storage exec -i lc-valkey -- sh -c 'export VALKEYCLI_AUTH=$(cat); valkey-cli -e --tls --cacert ca.crt --sni localhost --user seed SET query:probe fixture EX 600' <seed.password
   python "$root/tests/acl.py" --stage R1-05 --endpoint lc-valkey --adapter "$root/tests/platform/cluster.py"
+  python "$root/tests/platform/egress.py"
+  PYTHONPATH="$root/scripts" python -u "$root/tests/platform/failover.py"
   exit 0
 fi
 valkey-server "$root/valkey/cache.conf" > server.log &

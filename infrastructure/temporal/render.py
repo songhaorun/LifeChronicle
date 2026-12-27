@@ -71,7 +71,11 @@ def render(chart, env):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
+    parser.add_argument("--runtime", action="store_true")
     parser.add_argument("chart", type=Path)
     parser.add_argument("environment", choices=["local", "development", "staging", "production"])
     args = parser.parse_args()
-    yaml.safe_dump_all(list(render(args.chart, args.environment)), sys.stdout)
+    objects = list(render(args.chart, args.environment))
+    if args.runtime:
+        objects = [o for o in objects if o["kind"] in ("Deployment", "ConfigMap", "Service")]
+    yaml.safe_dump_all(objects, sys.stdout, default_style=None, width=120)

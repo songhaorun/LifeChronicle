@@ -2,7 +2,7 @@
 {{- if ne .Chart.Version $lock.chart }}{{ fail "platform chart version mismatch" }}{{ end }}
 {{- range $name, $cfg := dict "lc-opa-control" (dict "namespace" "lc-control" "port" 8181 "image" $lock.opa.image) "lc-valkey" (dict "namespace" "lc-storage" "port" 6379 "image" $lock.valkey.image) }}
 {{- $opa := eq $name "lc-opa-control" }}
-{{- $disk := and (not $opa) $.Values.persistent }}
+{{- $disk := not $opa }}
 {{- if not (regexMatch "@sha256:[a-f0-9]{64}$" $cfg.image) }}{{ fail "image digest required" }}{{ end }}
 ---
 apiVersion: v1
@@ -16,14 +16,15 @@ apiVersion: apps/v1
 kind: {{ ternary "StatefulSet" "Deployment" $disk }}
 metadata: {name: {{ $name }}, namespace: {{ $cfg.namespace }}}
 spec:
-  replicas: {{ ternary (int $.Values.policyReplicas) 1 $opa }}
+  replicas: {{ ternary (int $.Values.policyReplicas) 6 $opa }}
   {{- if $disk }}
-  serviceName: lc-valkey
+  serviceName: lc-valkey-peers
+  podManagementPolicy: Parallel
   volumeClaimTemplates:
     - metadata: {name: data}
       spec:
         accessModes: [ReadWriteOnce]
-        resources: {requests: {storage: 8Gi}}
+        resources: {requests: {storage: {{ ternary "8Gi" "256Mi" $.Values.persistent }}}}
   {{- end }}
   selector:
     matchLabels: {lifechronicle.io/sa: {{ $name }}}
@@ -38,6 +39,14 @@ spec:
     spec:
       serviceAccountName: {{ $name }}
       automountServiceAccountToken: false
+      {{- if and $disk $.Values.persistent }}
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - topologyKey: kubernetes.io/hostname
+              labelSelector:
+                matchLabels: {lifechronicle.io/sa: lc-valkey}
+      {{- end }}
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001
@@ -62,6 +71,21 @@ spec:
           {{- else }}
           command: [valkey-server]
           args:
+            - /etc/platform/replication.conf
+            - --cluster-enabled
+            - "yes"
+            - --cluster-config-file
+            - /data/nodes.conf
+            - --cluster-node-timeout
+            - "5000"
+            - --cluster-port
+            - "16379"
+            - --tls-cluster
+            - "yes"
+            - --tls-replication
+            - "yes"
+            - --bind
+            - "0.0.0.0"
             - --port
             - "0"
             - --tls-port
@@ -83,7 +107,7 @@ spec:
             - --save
             - ""
             - --appendonly
-            - {{ ternary "yes" "no" $disk | quote }}
+            - "yes"
             - --dir
             - /data
           {{- end }}
@@ -105,7 +129,4 @@ spec:
       volumes:
         - name: material
           secret: {secretName: {{ $name }}-platform, defaultMode: 0440}
-        {{- if and (not $opa) (not $disk) }}
-        - {name: data, emptyDir: {}}
-        {{- end }}
 {{- end }}

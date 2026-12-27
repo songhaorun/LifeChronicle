@@ -1,0 +1,32 @@
+{{- $ttl := int .Values.cacheTTLSeconds }}
+{{- if or (lt $ttl 1) (gt $ttl 86400) }}{{ fail "invalid cacheTTLSeconds" }}{{ end }}
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: lc-cache-client, namespace: lc-storage}
+data:
+  CACHE_TTL_SECONDS: {{ $ttl | quote }}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: lc-valkey-peers, namespace: lc-storage}
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector: {lifechronicle.io/sa: lc-valkey}
+  ports:
+    - {name: tls, port: 6379}
+    - {name: bus, port: 16379}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: lc-valkey-peers, namespace: lc-storage}
+spec:
+  podSelector: &member
+    matchLabels: {lifechronicle.io/sa: lc-valkey}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from: [{podSelector: *member}]
+      ports: &ports [{protocol: TCP, port: 6379}, {protocol: TCP, port: 16379}]
+  egress:
+    - to: [{podSelector: *member}]
+      ports: *ports

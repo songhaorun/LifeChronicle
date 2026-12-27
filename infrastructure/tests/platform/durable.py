@@ -125,6 +125,8 @@ def run():
     for obj in deployments:
         rollout(obj["metadata"]["name"])
     job(objects, "namespace")
+    from platform_gitops import temporal
+    temporal(objects)
     worker()
     rollout("workflow-probe")
     k("-n", NS, "wait", "pod/workflow-client", "--for=condition=Ready", "--timeout=90s")

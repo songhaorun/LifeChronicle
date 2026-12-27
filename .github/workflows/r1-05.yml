@@ -67,14 +67,17 @@ jobs:
         run: |
           export PATH="$RUNNER_TEMP:$PATH"
           LC_KIND=yes bash infrastructure/tests/platform/native.sh
-          python infrastructure/tests/platform/egress.py
       - name: Check Temporal and PostgreSQL recovery
+        if: ${{ !cancelled() && env.OWNED == 'true' && env.KUBECONFIG != '' }}
+        env:
+          PYTHONPATH: infrastructure/scripts
         run: python -u infrastructure/tests/platform/durable.py
       - name: Sanitized status
         if: failure() && env.OWNED == 'true'
         run: |
           test -s ".tools/$CLUSTER/config" || exit 0
           kubectl --kubeconfig=".tools/$CLUSTER/config" get pods -A
+          kubectl --kubeconfig=".tools/$CLUSTER/config" -n lc-gitops get applications -o custom-columns=APP:.metadata.name,SYNC:.status.sync.status,HEALTH:.status.health.status,REASON:.status.conditions[*].type
           kubectl --kubeconfig=".tools/$CLUSTER/config" -n lc-storage get jobs -o custom-columns=NAME:.metadata.name,FAIL:.status.failed,DONE:.status.succeeded
           kubectl --kubeconfig=".tools/$CLUSTER/config" get events -A --field-selector type=Warning -o custom-columns=OBJECT:.involvedObject.name,REASON:.reason | tail -40
           KUBECONFIG=".tools/$CLUSTER/config" python infrastructure/tests/platform/status.py
