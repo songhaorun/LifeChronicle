@@ -76,6 +76,9 @@ def access():
     bad["spec"]["volumes"] = [{"name": "source", "secret": {"secretName": "lc-gateway-source"}}]
     denied(bad, "unregistered credential volume")
     denied(pod("default", "edge", 8080), "dedicated identity required")
+    bad = pod("lc-query", "private-api", 8080)
+    bad["spec"]["volumes"] = [{"name": "other", "secret": {"secretName": "lc-control-api-platform"}}]
+    denied(bad, "unregistered credential volume")
     kubectl("-n", "lc-edge", "get", "networkpolicies", "--as=system:serviceaccount:lc-gitops:argocd-application-controller")
     kubectl("-n", "lc-edge", "get", "secret", "lc-gateway-source", "-o", "name",
             "--as=system:serviceaccount:lc-edge:lc-source-reader")

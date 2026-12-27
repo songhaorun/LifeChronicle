@@ -23,7 +23,7 @@ def kube(sa, *args, data=None):
 
 def deploy(sa, files, cmd, port=None):
     labels = {"lifechronicle.io/sa": sa, "app": sa}
-    kube(sa, "create", "secret", "generic", sa + "-fixture",
+    kube(sa, "create", "secret", "generic", sa + "-platform",
          *["--from-file=" + f for f in ["ca.crt", *files]])
     container = dict(name="probe", image=IMAGE, imagePullPolicy="Never", command=cmd,
                      workingDir="/fixture", env=[dict(name="LC_CERTS", value="/fixture")],
@@ -39,7 +39,7 @@ def deploy(sa, files, cmd, port=None):
     spec = dict(serviceAccountName=sa, automountServiceAccountToken=False,
                 securityContext=dict(runAsNonRoot=True, runAsUser=10001,
                                      seccompProfile=dict(type="RuntimeDefault")),
-                containers=[container], volumes=[dict(name="fixture", secret=dict(secretName=sa+"-fixture"))])
+                containers=[container], volumes=[dict(name="fixture", secret=dict(secretName=sa+"-platform"))])
     kube(sa, "apply", "-f", "-", data=json.dumps(dict(
         apiVersion="v1", kind="Pod", metadata=dict(name=sa, labels=labels), spec=spec)))
 
