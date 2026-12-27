@@ -27,7 +27,7 @@ def deploy(sa, files, cmd, port=None):
          *["--from-file=" + f for f in ["ca.crt", *files]])
     container = dict(name="probe", image=IMAGE, imagePullPolicy="Never", command=cmd,
                      workingDir="/fixture", env=[dict(name="LC_CERTS", value="/fixture")],
-                     resources=dict(limits=dict(cpu="500m", memory="192Mi")),
+                     resources=dict(requests=dict(cpu="20m", memory="48Mi"), limits=dict(cpu="500m", memory="192Mi")),
                      volumeMounts=[dict(name="fixture", mountPath="/fixture", readOnly=True)],
                      securityContext=dict(allowPrivilegeEscalation=False, readOnlyRootFilesystem=True,
                                           capabilities={"drop": ["ALL"]}))

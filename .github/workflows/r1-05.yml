@@ -62,6 +62,7 @@ jobs:
         run: |
           test -s ".tools/$CLUSTER/config" || exit 0
           kubectl --kubeconfig=".tools/$CLUSTER/config" get pods -A
+          kubectl --kubeconfig=".tools/$CLUSTER/config" get events -A --field-selector type=Warning -o custom-columns=OBJECT:.involvedObject.name,REASON:.reason | tail -40
       - name: Delete test cluster
         if: always() && env.OWNED == 'true'
         run: kind delete cluster --name "$CLUSTER"
