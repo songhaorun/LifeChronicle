@@ -197,6 +197,10 @@ CANDIDATE，Owner @songhaorun。精确版本、Chart 源包 SHA-256 和 OCI 索�
 
 ## R1-05 合成验收工具
 
+[Temporal 运行清单](infrastructure/temporal/local/runtime.yaml) 使用锁定的上游 Chart 1.10.0
+及项目配置生成，保留[上游 MIT 许可](infrastructure/temporal/LICENSE.helm-charts)。
+生成与复核步骤见[平台说明](infrastructure/PLATFORM.md#gitops-验收)。
+
 - [OPA](https://github.com/open-policy-agent/opa/releases/tag/v1.23.3) Apache-2.0，Linux amd64 静态程序。使用 Rego v1、RS256 和临时测试 CA。
 - [Valkey](https://github.com/valkey-io/valkey/releases/tag/9.2.2) BSD-3-Clause，源码启用 TLS 构建。两者 SHA-256 见 infrastructure/versions.yaml 的 platformProbes。
 - [Temporal Go SDK](https://github.com/temporalio/sdk-go/releases/tag/v1.53.0) MIT，仅用于合成 Worker，依赖见 infrastructure/tests/platform/workflow/go.mod 和 go.sum。分发前仍需复核传递许可与安全公告。

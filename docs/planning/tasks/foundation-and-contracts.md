@@ -34,7 +34,7 @@ GitHub 远程、托管 CI、有效 CODEOWNERS 和服务端 `main` 保护的激�
 | [ ] | R1-02 | 集群安全与凭据基线 | Pod Security、RBAC、default-deny NetworkPolicy、cert-manager、External Secrets、逐 workload ServiceAccount/egress/ACL 矩阵 | `INF-C017` 正向必需路径成功且代表禁路失败；未授权网络和 Pod 被拒绝；Git/日志无明文 Secret；证书可轮换 | R1-01 |
 | [x] | R1-03 | 事件与流处理平台 | Kafka Operator/集群/Topic、Flink Operator、Checkpoint/Savepoint 存储 | produce/consume、Topic 契约和 Flink 状态恢复通过；Kafka 无持久 ACK 时接入不得确认 | R1-01、R1-02 |
 | [x] | R1-04 | 控制库、热库与数据湖 | PostgreSQL 控制数据库与独立接入幂等/ACK 数据库、ClickHouse、MinIO/S3、Bucket 策略、Iceberg Catalog、持久卷 | 两类 PostgreSQL 数据库隔离且可 PITR；四类存储 Pod 重启后数据仍在；Iceberg 可提交并读取 snapshot | R1-01、R1-02 |
-| [ ] | R1-05 | 工作流、策略和缓存平台 | Temporal、OPA、Valkey 及最小健康配置 | Worker 重启后 Workflow 继续；OPA 默认拒绝；清空 Valkey 不丢事实 | R1-01、R1-02、R1-04 |
+| [x] | R1-05 | 工作流、策略和缓存平台 | Temporal、OPA、Valkey 及最小健康配置 | Worker 重启后 Workflow 继续；OPA 默认拒绝；清空 Valkey 不丢事实 | R1-01、R1-02、R1-04 |
 | [ ] | R1-06 | 全链路可观测性 | OpenTelemetry、Prometheus/Mimir、Loki、Tempo、Grafana、平台 Dashboard 和告警 | 同一 trace 跨至少两个服务；指标/日志可查；敏感诱饵扫描为零 | R1-03–R1-05 |
 | [ ] | R1-07 | 重建、备份恢复与隔离验收 | PostgreSQL/ClickHouse/Iceberg/Temporal 备份恢复，本地重建脚本，Public Namespace 私有存储隔离 | `make infra-smoke`；空集群重建、隔离恢复和 public 网络扫描全部通过 | R1-03–R1-06 |
 
@@ -44,7 +44,7 @@ local kind 的重建与同步。其他环境未实机部署，网络隔离与凭
 R1-02 的[开发记录](https://github.com/songhaorun/LifeChronicle/pull/4)和
 [权限矩阵与后续清单](../../../infrastructure/README.md#r1-02-身份与访问)区分 kind TCP 夹具、
 本地凭据和真实服务授权。Kafka 原生 ACL 已在 R1-03 验收。
-存储原生 ACL 已在 R1-04 验收。R1-05、阶段 2 和 E10-01 的原生 ACL 尚未验收，
+存储原生 ACL 已在 R1-04 验收，OPA 和 Valkey 已在 R1-05 验收。阶段 2 和 E10-01 的原生 ACL 尚未验收，
 R1-06/07 的完整日志和隔离检查待接入。保留 R1-02 未完成状态。
 
 R1-03 按分阶段验收执行。[平台开发记录](https://github.com/songhaorun/LifeChronicle/pull/5)与
@@ -58,6 +58,11 @@ R1-04 的[开发记录](https://github.com/songhaorun/LifeChronicle/pull/6)和
 覆盖 control 与 ack 隔离及同一物理集群的 PITR、私有热库副本确认、持久化 MinIO、
 Catalog 恢复后的两个 Iceberg 快照、Parquet 内容哈希、Flink 状态和 40 条原生 ACL。
 仅使用合成数据。多节点故障切换、异地恢复和完整观测仍需单独验收。
+
+R1-05 的[开发记录](https://github.com/songhaorun/LifeChronicle/pull/7)和
+[集群验收](https://github.com/songhaorun/LifeChronicle/actions/runs/52614004081)
+覆盖 Temporal 重启与重放、OPA 默认拒绝、25 条原生 ACL、Valkey 自动升主和两轮 GitOps 同步。
+仅验证隔离 kind 与合成数据，跨节点演练和生产恢复仍待验证。
 
 阶段 1 完成命令：`make phase-1-gate`
 

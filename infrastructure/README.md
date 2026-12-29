@@ -185,3 +185,9 @@ stderr 写出固定证据行 `deny:TopicAuthorizationException` 或 `deny:GroupA
 
 [部署、身份矩阵、验证与回滚](STORAGE.md) · [集群工作流](../.github/workflows/r1-04.yml)。
 存储测试使用专属集群和合成数据。R1-03 独立 SeaweedFS 恢复测试保留。
+
+## R1-05 工作流、策略和缓存平台
+
+[部署和回滚说明](PLATFORM.md) · [独立验收工作流](../.github/workflows/r1-05.yml)。
+核对 lc-platform 和 workflows 的两次完整同步、六节点缓存切换与重加入、
+Worker 离线后恢复、OPA 策略签名和原生权限。后续观测接入保留默认拒绝。

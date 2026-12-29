@@ -6,8 +6,9 @@ LifeChronicle 是一个开源目标、自托管、隐私优先的个人数据平
 
 仓库已经建立阶段 0 的本地 bootstrap 基线：MIT 开源治理、架构决策、统一 Proto、
 Stream/Metric Registry、五语言生成和跨语言契约验收均已实现。阶段 1 已完成
-[R1-01 环境与 GitOps 基座](infrastructure/README.md) 的 kind 验收，下一项为
-R1-02 集群安全与凭据基线。生产业务服务尚未开始。主要入口：
+[环境基座、流处理、存储](infrastructure/README.md)及[工作流、策略和缓存](infrastructure/PLATFORM.md)
+的隔离集群验收。R1-02 仍按组件分阶段验收，下一项为 R1-06 全链路可观测性。
+生产业务服务尚未开始。主要入口：
 
 - [参考项目调研](docs/research/reference-project-survey.md)
 - [总体架构](docs/architecture/overall-architecture.md)
