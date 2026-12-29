@@ -1,0 +1,86 @@
+name: R1-05 native probes
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      CLUSTER: lc-r1-${{ github.run_id }}-${{ github.run_attempt }}
+      REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ env.REVISION }}
+          persist-credentials: false
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with:
+          go-version: '1.26.5'
+          cache: false
+      - name: Check synthetic worker
+        working-directory: infrastructure/tests/platform/workflow
+        run: |
+          test "$(git rev-parse HEAD)" = "$REVISION"
+          go mod verify
+          go test -mod=readonly ./...
+          go build -mod=readonly -o "$RUNNER_TEMP/lc-probe" .
+      - name: Verify signed bundles and native ACLs on loopback
+        run: |
+          python -m pip install PyYAML==6.0.3
+          python infrastructure/tests/platform/install.py "$RUNNER_TEMP"
+          export PATH="$RUNNER_TEMP:$RUNNER_TEMP/valkey/src:$PATH"
+          bash infrastructure/tests/platform/native.sh
+      - name: Replay Temporal History after a cold local restart
+        run: |
+          export PATH="$RUNNER_TEMP:$PATH"
+          bash infrastructure/tests/platform/recovery.sh
+      - name: Build temporary test image and bootstrap kind
+        run: |
+          python infrastructure/scripts/foundation.py install "$RUNNER_TEMP/bin"
+          export PATH="$RUNNER_TEMP/bin:$PATH"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          for profile in local development staging production; do
+            python infrastructure/temporal/render.py "$RUNNER_TEMP/temporal.tgz" "$profile" > /dev/null
+            helm lint --strict infrastructure/helm/platform -f infrastructure/versions.yaml -f "infrastructure/environments/$profile/platform.yaml" --set-string policyRevision="$REVISION",credentialRevision="$REVISION"
+            helm template platform infrastructure/helm/platform -f infrastructure/versions.yaml -f "infrastructure/environments/$profile/platform.yaml" --set-string policyRevision="$REVISION",credentialRevision="$REVISION" > /dev/null
+          done
+          if kind get clusters | grep -Fx "$CLUSTER"; then exit 1; fi
+          echo "OWNED=true" >> "$GITHUB_ENV"
+          pwsh -File infrastructure/scripts/rebuild-local.ps1 -Name "$CLUSTER"
+          echo "KUBECONFIG=$GITHUB_WORKSPACE/.tools/$CLUSTER/config" >> "$GITHUB_ENV"
+          mkdir "$RUNNER_TEMP/context"
+          cp "$RUNNER_TEMP/lc-probe" "$RUNNER_TEMP/opa" "$RUNNER_TEMP/valkey/src/"{valkey-server,valkey-cli} "$RUNNER_TEMP/context"
+          chmod 755 "$RUNNER_TEMP/context/"*
+          cp infrastructure/tests/platform/adapter.py "$RUNNER_TEMP/context"
+          base=$(python -c 'import yaml; print(yaml.safe_load(open("infrastructure/versions.yaml"))["storage"]["python"])')
+          docker build -t "lc-platform:$REVISION" -f - "$RUNNER_TEMP/context" <<EOF_IMAGE
+          FROM $base
+          COPY lc-probe opa valkey-cli valkey-server /usr/local/bin/
+          COPY adapter.py /adapter.py
+          USER 10001
+          EOF_IMAGE
+          kind load docker-image "lc-platform:$REVISION" --name "$CLUSTER"
+      - name: Test workload identities
+        run: |
+          export PATH="$RUNNER_TEMP:$PATH"
+          LC_KIND=yes bash infrastructure/tests/platform/native.sh
+      - name: Check Temporal and PostgreSQL recovery
+        if: ${{ !cancelled() && env.OWNED == 'true' && env.KUBECONFIG != '' }}
+        env:
+          PYTHONPATH: infrastructure/scripts
+        run: python -u infrastructure/tests/platform/durable.py
+      - name: Sanitized status
+        if: failure() && env.OWNED == 'true'
+        run: |
+          test -s ".tools/$CLUSTER/config" || exit 0
+          kubectl --kubeconfig=".tools/$CLUSTER/config" get pods -A
+          kubectl --kubeconfig=".tools/$CLUSTER/config" -n lc-gitops get applications -o custom-columns=APP:.metadata.name,SYNC:.status.sync.status,HEALTH:.status.health.status,REASON:.status.conditions[*].type
+          kubectl --kubeconfig=".tools/$CLUSTER/config" -n lc-storage get jobs -o custom-columns=NAME:.metadata.name,FAIL:.status.failed,DONE:.status.succeeded
+          kubectl --kubeconfig=".tools/$CLUSTER/config" get events -A --field-selector type=Warning -o custom-columns=OBJECT:.involvedObject.name,REASON:.reason | tail -40
+          KUBECONFIG=".tools/$CLUSTER/config" python infrastructure/tests/platform/status.py
+      - name: Delete test cluster
+        if: always() && env.OWNED == 'true'
+        run: kind delete cluster --name "$CLUSTER"

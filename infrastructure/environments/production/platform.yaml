@@ -1,0 +1,5 @@
+policyReplicas: 3
+cacheMi: 1024
+limitMi: 2048
+persistent: true
+cacheTTLSeconds: 60

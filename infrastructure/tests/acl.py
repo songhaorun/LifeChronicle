@@ -70,6 +70,10 @@ if __name__ == "__main__":
             failures.append(request)
             continue
         evidence = ""
+        if stage == "R1-05" and expected == "deny":
+            evidence = "NOPERM" if peer == "lc-valkey" else "OPA_UNAUTHORIZED"
+            if "deny:" + evidence not in result.stderr.splitlines():
+                raise SystemExit("missing platform denial evidence")
         if stage == "R1-04" and expected == "deny":
             evidence = {"lc-objects": "AccessDenied", "lc-clickhouse": "ACCESS_DENIED_497"}.get(peer, "42501")
             if "deny:" + evidence not in result.stderr.splitlines():
