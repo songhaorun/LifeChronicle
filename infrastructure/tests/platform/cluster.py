@@ -82,18 +82,35 @@ def cold_restart():
     for sa in (cache, query):
         kube(sa, "wait", "--for=condition=Ready", "pod/"+sa, "--timeout=90s")
     kube(query, "exec", "-i", query, "--", "python", "-c", """
-import os, subprocess, sys
+import os, subprocess, sys, time
 host = 'lc-valkey.lc-storage.svc'
 cmd = ['valkey-cli', '-e', '--raw', '--tls', '--cacert', 'ca.crt', '--sni', host,
        '-h', host, '--user', 'lc-query', 'GET', 'query:probe']
 def read(password):
     return subprocess.run(cmd, capture_output=True, text=True,
                           env=dict(os.environ, VALKEYCLI_AUTH=password), timeout=5)
-prior = read(sys.stdin.read())
-assert prior.returncode and 'WRONGPASS' in prior.stdout + prior.stderr
+old = sys.stdin.read()
 with open('lc-query.password') as f:
-    current = read(f.read())
-assert current.returncode == 0 and not current.stdout.strip()
+    password = f.read()
+# Pod readiness does not imply the replacement Service route is ready yet.
+deadline = time.monotonic() + 45
+while True:
+    try:
+        current = read(password)
+        if current.returncode == 0:
+            break
+        if 'WRONGPASS' in current.stdout + current.stderr:
+            raise RuntimeError('replacement credentials not active')
+    except subprocess.TimeoutExpired:
+        pass
+    if time.monotonic() >= deadline:
+        raise RuntimeError('replacement TLS service unavailable')
+    time.sleep(1)
+if current.stdout.strip():
+    raise RuntimeError('expected cold miss')
+prior = read(old)
+if not prior.returncode or 'WRONGPASS' not in prior.stdout + prior.stderr:
+    raise RuntimeError('missing native rejection of retired credential')
 """, data=old)
     print("Valkey replacement Pod rejected old password and returned cold miss")
 
